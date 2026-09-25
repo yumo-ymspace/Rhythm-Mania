@@ -57,8 +57,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       email: string | null;
       avatar_url: string | null;
       role: string;
+      created_at: Date;
     }>(
-      `SELECT id, username, email, avatar_url, role FROM users WHERE id = $1`,
+      `SELECT id, username, email, avatar_url, role, created_at FROM users WHERE id = $1`,
       [targetUserId]
     );
 
@@ -145,22 +146,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         id: string;
         score: number;
         accuracy: number;
+        max_combo: number | null;
         grade: string;
+        mods: unknown;
         created_at: Date;
         beatmap_title: string | null;
         beatmap_artist: string | null;
+        beatmap_cover_url: string | null;
         difficulty: string | null;
+        key_count: number | null;
+        difficulty_rating: number | null;
       }>(
-        `SELECT r.id, r.score, r.accuracy, r.grade, r.created_at,
-                bs.title AS beatmap_title, bs.artist AS beatmap_artist,
-                COALESCE(cr.difficulty_name, bd.name) AS difficulty
+        `SELECT r.id, r.score, r.accuracy, r.max_combo, r.grade, r.mods, r.created_at,
+                bs.title AS beatmap_title, bs.artist AS beatmap_artist, bs.cover_url AS beatmap_cover_url,
+                COALESCE(cr.difficulty_name, bd.name) AS difficulty,
+                COALESCE(cr.key_count, bd.key_count) AS key_count,
+                COALESCE(cr.difficulty_rating, bd.difficulty_rating) AS difficulty_rating
           FROM replays r
           LEFT JOIN beatmap_sets bs ON bs.id = r.beatmap_set_id
           LEFT JOIN beatmap_difficulties bd ON bd.id = r.beatmap_difficulty_id
           LEFT JOIN beatmap_chart_revisions cr ON cr.id = r.chart_revision_id
           WHERE r.user_id = $1 AND r.is_failed = false AND r.upload_status = 'uploaded'
             AND r.chart_revision_id IS NOT NULL
-          ORDER BY r.created_at DESC LIMIT 3`,
+          ORDER BY r.created_at DESC LIMIT 20`,
         [targetUserId]
       ),
     ]);
@@ -178,6 +186,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           email: isOwn ? (profileUser.email || null) : null,
           avatarUrl: profileUser.avatar_url || null,
           role: profileUser.role,
+          createdAt: profileUser.created_at.toISOString(),
         },
         isOwn,
         bio,
@@ -204,7 +213,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           difficulty: row.difficulty || 'Unknown',
           score: row.score,
           accuracy: row.accuracy,
+          maxCombo: row.max_combo ?? undefined,
           grade: row.grade,
+          mods: Array.isArray(row.mods) ? (row.mods as string[]) : [],
+          keyCount: row.key_count ?? undefined,
+          difficultyRating: row.difficulty_rating != null ? Number(row.difficulty_rating) : undefined,
+          coverUrl: row.beatmap_cover_url || undefined,
           createdAt: row.created_at.toISOString(),
         })),
       },

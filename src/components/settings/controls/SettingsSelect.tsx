@@ -25,10 +25,10 @@ export default function SettingsSelect({ value, options, onChange, id }: Setting
       id={id}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="bg-slate-800/80 border border-slate-600/50 text-slate-200 text-sm rounded-md px-3 py-1.5 focus:outline-none focus:border-[var(--skin-accent)] focus:ring-1 focus:ring-[var(--skin-accent)] cursor-pointer"
+      className="bg-[#0c223d]/90 border border-[#204572]/70 text-slate-100 text-sm rounded-md px-3 py-1.5 focus:outline-none focus:border-[var(--skin-accent)] focus:ring-1 focus:ring-[var(--skin-accent)] cursor-pointer"
     >
       {options.map((opt) => (
-        <option key={opt.value} value={opt.value}>
+        <option key={opt.value} value={opt.value} className="bg-[#071932] text-slate-100">
           {opt.label}
         </option>
       ))}

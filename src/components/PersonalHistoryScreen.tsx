@@ -157,7 +157,7 @@ export default function PersonalHistoryScreen({
   const [keyFilter, setKeyFilter] = useState<KeyCountFilter>('all');
   const [gradeFilter, setGradeFilter] = useState<GradeFilter>('all');
   const [sortBy, setSortBy] = useState<SortOption>('date_desc');
-  const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
+  const [selectedRecordId, setSelectedRecordId] = useState<string | null>(() => history[0]?.id || null);
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const [showConfirmClear, setShowConfirmClear] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -167,12 +167,7 @@ export default function PersonalHistoryScreen({
   const [isLaunchingReplay, setIsLaunchingReplay] = useState(false);
   const importInputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const [randomBg, setRandomBg] = useState('');
-
-  useEffect(() => {
-    const chosen = MENU_BACKGROUNDS[Math.floor(Math.random() * MENU_BACKGROUNDS.length)];
-    setRandomBg(`/backgrounds/${chosen}`);
-  }, []);
+  const [randomBg] = useState(() => `/backgrounds/${MENU_BACKGROUNDS[Math.floor(Math.random() * MENU_BACKGROUNDS.length)]}`);
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 768);
@@ -443,7 +438,6 @@ export default function PersonalHistoryScreen({
     return (
       <div className="relative w-full h-[calc(100dvh_-_60px)] sm:h-[calc(100dvh_-_68px)] text-slate-100 font-sans select-none overflow-hidden flex flex-col bg-transparent px-4 py-3 gap-3">
         <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] pointer-events-none z-0" />
-        {currentBgUrl && <div className="absolute inset-0 bg-cover bg-center opacity-20 blur-xl scale-110 pointer-events-none z-0" style={{ backgroundImage: `url("${sanitizeCssUrl(currentBgUrl)}")` }} />}
         <input ref={importInputRef} type="file" accept=".rmr,.json,application/json,application/x-rhythmmania-replay" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleImportFile(f); e.target.value = ''; }} />
         {importNotice && (
           <div className={`shrink-0 z-20 px-3 py-2 flex items-center justify-between gap-2 text-xs font-medium backdrop-blur-xl border rounded-xl ${importNotice.isError ? 'bg-rose-950/70 border-rose-500/20 text-rose-200' : 'bg-zinc-900/80 border-cyan-500/20 text-cyan-200'}`}>

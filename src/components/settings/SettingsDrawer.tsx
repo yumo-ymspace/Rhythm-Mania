@@ -110,17 +110,17 @@ export default function SettingsDrawer({ open, onClose, settings, updateSettings
           {open && (
             <motion.div
               key="mobile-settings"
-              className="fixed inset-0 z-50 bg-gradient-to-b from-[#242532]/98 to-[#181923]/98 flex flex-col font-sans select-none overflow-hidden"
+              className="fixed inset-0 z-50 bg-gradient-to-b from-[#0e2a4d]/98 to-[#061a34]/98 flex flex-col font-sans select-none overflow-hidden"
               initial={{ x: '100vw' }}
               animate={{ x: 0 }}
               exit={{ x: '100vw' }}
               transition={{ type: 'spring', damping: 25, stiffness: 250 }}
             >
               {/* Header */}
-              <div className="flex-none px-4 py-4 border-b border-white/5 flex items-center gap-3 bg-[#0a0a0f]/90 backdrop-blur-md">
+              <div className="flex-none px-4 py-4 border-b border-white/[0.08] flex items-center gap-3 bg-[#061a34]/95 backdrop-blur-md">
                 <button
                   onClick={onClose}
-                  className="p-2 -ml-1 rounded-xl bg-white/5 border border-white/10 text-slate-350 active:scale-95 transition"
+                  className="p-2 -ml-1 rounded-xl bg-white/5 border border-white/10 text-slate-300 active:scale-95 transition"
                 >
                   <LucideIcons.ChevronLeft className="w-5 h-5" />
                 </button>
@@ -128,7 +128,7 @@ export default function SettingsDrawer({ open, onClose, settings, updateSettings
               </div>
 
               {/* Category selector */}
-              <div className="flex-none bg-slate-950/40 border-b border-white/5 flex flex-wrap gap-2 px-4 py-3 justify-center">
+              <div className="flex-none bg-[#041224]/70 border-b border-white/[0.08] flex flex-wrap gap-2 px-4 py-3 justify-center">
                 {SECTIONS.filter(s => s.id !== 'input' && (!s.showWhen || s.showWhen(settings))).map((s) => {
                   const Icon = s.icon;
                   const isActive = s.id === activeSection;
@@ -139,8 +139,8 @@ export default function SettingsDrawer({ open, onClose, settings, updateSettings
                       onClick={() => setActiveSection(s.id)}
                       className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-[10px] font-black tracking-wider uppercase font-sans transition-all duration-200 shrink-0 ${
                         isActive 
-                          ? 'bg-pink-500/10 border-pink-500/30 text-pink-500 shadow-[0_0_12px_rgba(236,72,153,0.12)]' 
-                          : 'bg-white/[0.02] border-white/5 text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
+                          ? 'bg-[#193454] border-cyan-400/40 text-cyan-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_0_12px_rgba(0,176,255,0.18)]' 
+                          : 'bg-white/[0.03] border-white/5 text-slate-400 hover:text-slate-200 hover:bg-white/[0.06]'
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5" />
@@ -240,7 +240,7 @@ export default function SettingsDrawer({ open, onClose, settings, updateSettings
                     return (
                       <div
                         key={row.id}
-                        className={`relative bg-[#111119]/80 border border-white/5 p-4 rounded-xl flex ${
+                        className={`relative bg-[#081e38]/80 border border-white/[0.08] p-4 rounded-xl flex ${
                           isVertical ? 'flex-col gap-4' : 'flex-row items-center justify-between gap-4'
                         } text-left`}
                       >
@@ -273,14 +273,14 @@ export default function SettingsDrawer({ open, onClose, settings, updateSettings
               </div>
 
               {/* Restore Defaults & Version Sticky Footer */}
-              <div className="absolute bottom-0 inset-x-0 p-4 pb-[max(1.5rem,calc(0.75rem+env(safe-area-inset-bottom,0px)))] bg-gradient-to-t from-[#181923] via-[#181923]/95 to-transparent border-t border-white/5 flex flex-col items-center">
+              <div className="absolute bottom-0 inset-x-0 p-4 pb-[max(1.5rem,calc(0.75rem+env(safe-area-inset-bottom,0px)))] bg-gradient-to-t from-[#061a34] via-[#061a34]/95 to-transparent border-t border-white/[0.08] flex flex-col items-center">
                 <button
                   onClick={handleRestoreRequest}
                   className="w-full py-3.5 bg-red-650 hover:bg-red-750 active:scale-95 text-white font-sans font-black text-xs uppercase tracking-widest rounded-xl transition shadow-lg"
                 >
                   Restore defaults
                 </button>
-                <div className="text-[10px] text-slate-600 font-mono mt-2 uppercase tracking-widest">
+                <div className="text-[10px] text-slate-500 font-mono mt-2 uppercase tracking-widest">
                   VERSION {metadata.version}
                 </div>
               </div>

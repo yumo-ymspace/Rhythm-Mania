@@ -70,50 +70,19 @@ export const MainMenu = ({
   onSignOut?: () => void;
   authError?: string | null;
 }) => {
-  const bgImages = [
-    '- Y u m i J i-.webp',
-    'Arushii.webp',
-    'Ferineon.webp',
-    'MPDisplay.webp',
-    'PEALEERD_TAK.webp',
-    'Porukana.webp',
-    'RedcXca.webp',
-    'Sm0llBanana.webp',
-    'THICC Jeff.webp',
-    'Triantafyllia.webp',
-    'YellowX21.webp',
-    'mimile1606.webp',
-    'nikio.webp',
-    'serr.webp',
-    'soncak.webp',
-    'wxyz.webp'
-  ];
-  const [bg, setBg] = useState<string | null>(null);
   const [showOptions, setShowOptions] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
-  const backgroundOpacity = 1 - (settings.menuBackgroundDim ?? 0.3);
 
   useEffect(() => {
-    setBg('/backgrounds/' + bgImages[Math.floor(Math.random() * bgImages.length)]);
     const handleResize = () => setIsMobile(window.innerWidth < 768);
     handleResize();
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  if (!bg) return null;
-
   if (isMobile) {
     return (
-      <div className="absolute inset-0 w-full h-full overflow-hidden flex flex-col bg-black">
-        {/* Background with subtle zoom animation */}
-        <motion.img 
-          initial={{ scale: 1.05, opacity: 0 }}
-          animate={{ scale: 1, opacity: backgroundOpacity }}
-          transition={{ duration: 1.2, ease: "easeOut" }}
-          src={bg} 
-          className="absolute inset-0 w-full h-full object-cover z-0 pointer-events-none" 
-        />
+      <div className="absolute inset-0 w-full h-full overflow-hidden flex flex-col bg-transparent">
 
         {/* Ambient bottom gradient shade */}
         <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/95 via-black/40 to-transparent z-0 pointer-events-none" />
@@ -307,17 +276,8 @@ export const MainMenu = ({
   }
 
   return (
-    <div className="absolute inset-0 w-full h-full overflow-hidden flex items-center justify-center bg-black">
-      {/* Background with zoom animation */}
-      <motion.img 
-        initial={{ scale: 1.1, opacity: 0 }}
-        animate={{ scale: 1, opacity: backgroundOpacity }}
-        transition={{ duration: 1.5, ease: "easeOut" }}
-        src={bg} 
-        className="absolute inset-0 w-full h-full object-cover z-0 pointer-events-none" 
-      />
-
-      {/* Triangles overhead */}
+    <div className="absolute inset-0 w-full h-full overflow-hidden flex items-center justify-center bg-transparent">
+      {/* Ambient bottom shade */}
       <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/80 to-transparent z-0 pointer-events-none" />
 
       {/* Top Right Account Panel (Desktop) */}

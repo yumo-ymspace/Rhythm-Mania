@@ -172,7 +172,7 @@ export class Canvas2DRenderer implements IPlayfieldRenderer {
         ctx.beginPath();
         ctx.roundRect(rx, ry, rw, rh, 4);
         ctx.fillStyle = noteColor;
-        ctx.globalAlpha = currentOpacity * 0.75;
+        ctx.globalAlpha = currentOpacity * 0.55;
         ctx.fill();
 
         ctx.strokeStyle = hexToRgba(noteColor, 0.85);
@@ -267,9 +267,7 @@ export class Canvas2DRenderer implements IPlayfieldRenderer {
              endY: toSegmentY(segment.endY),
            });
 
-           const isRectangular = !isCircleMode && !isDynamicStyle && settingsSlice.squareRenderStyle !== 'rhythmplus';
-           const receptorScale = settingsSlice.receptorSizeMultiplier ?? 1;
-           const rw = isRectangular ? Math.max(4, (colW - 16) * receptorScale) : colW * noteScale;
+           const rw = colW * noteScale;
            const rx = xPos + (colW - rw) / 2;
 
            const getHoldSegmentRect = (
@@ -442,87 +440,69 @@ export class Canvas2DRenderer implements IPlayfieldRenderer {
                   }
                  ctx.stroke();
                  ctx.restore();
-                } else if (!isCircleMode && !(settingsSlice.squareRenderStyle === 'rhythmplus' && !isCircleMode)) {
-                  const color = n.isHit && !n.isReleased ? '#22d3ee' : 'rgba(56,189,248,0.4)';
-                  const strokeGrad = ctx.createLinearGradient(xPos, visualStartY, xPos, visualEndY);
-                  strokeGrad.addColorStop(0, applyFade(color, fadeStart));
-                  strokeGrad.addColorStop(1, applyFade(color, fadeEnd));
-                  ctx.save();
-                  ctx.strokeStyle = strokeGrad;
-                  ctx.lineWidth = 2;
-                  ctx.lineCap = 'butt';
-                  ctx.beginPath();
-                  ctx.moveTo(xPos + colW / 2, segmentStartY);
-                  ctx.lineTo(xPos + colW / 2, segmentEndY);
-                  ctx.stroke();
-                  ctx.restore();
                 }
               };
 
-             const bodySegments = n.tailSegments?.map(mapHoldSegment) || [{ startY: visualStartY, endY: visualEndY }];
+              const bodySegments = n.tailSegments?.map(mapHoldSegment) || [{ startY: visualStartY, endY: visualEndY }];
               const renderSegments = n.holdRulesVersion === 2
                 ? mergeVisibleTailSegments([...bodySegments, ...(n.missedTailSegments || []).map(mapHoldSegment)])
                 : bodySegments;
               const endpointTailSegment = n.endpointTailSegment
                 ? mapHoldSegment(n.endpointTailSegment)
                 : undefined;
-               for (const segment of renderSegments) {
-                 const endpointBoundary = endpointTailSegment?.startY;
-                 const joinsEndpointAtStart = endpointBoundary !== undefined &&
-                   Math.abs(segment.startY - endpointBoundary) < 0.001;
-                 const joinsEndpointAtEnd = endpointBoundary !== undefined &&
-                   Math.abs(segment.endY - endpointBoundary) < 0.001;
-                 drawHoldPath(
-                   segment.startY,
-                   segment.endY,
-                   joinsEndpointAtStart,
-                   joinsEndpointAtEnd,
-                   joinsEndpointAtStart,
-                   joinsEndpointAtEnd,
-                 );
-                 ctx.fill();
-               }
-
-             ctx.fillStyle = holdGrad;
-
-             // Preserve the portion that was actually held instead of dimming it
-             // together with the failed remainder after an early release.
-             if (n.hitSegmentStartY !== undefined && n.hitSegmentEndY !== undefined) {
-               const hitColor = noteColorFor(n.column);
-               const hitGrad = ctx.createLinearGradient(xPos, n.hitSegmentStartY, xPos, n.hitSegmentEndY);
-               hitGrad.addColorStop(0, applyFade(hitColor, fadeStart));
-               hitGrad.addColorStop(1, applyFade(hitColor, fadeEnd));
-               ctx.fillStyle = hitGrad;
-               drawHoldPath(
-                 getNoteVisualY(n.hitSegmentStartY, colW, settingsSlice),
-                 getNoteVisualY(n.hitSegmentEndY, colW, settingsSlice),
-               );
-               ctx.fill();
-               ctx.fillStyle = holdGrad;
-             }
-
-              const strokeSegments = (!isCircleMode && !(settingsSlice.squareRenderStyle === 'rhythmplus' && !isCircleMode) && !isDynamicStyle)
-                ? (n.holdRulesVersion === 2
-                    ? mergeVisibleTailSegments([...bodySegments, ...(endpointTailSegment ? [endpointTailSegment] : []), ...(n.missedTailSegments || []).map(mapHoldSegment)])
-                    : [{ startY: visualStartY, endY: visualEndY }])
-                : renderSegments;
-
-              for (const segment of strokeSegments) {
+              for (const segment of renderSegments) {
                 const endpointBoundary = endpointTailSegment?.startY;
                 const joinsEndpointAtStart = endpointBoundary !== undefined &&
                   Math.abs(segment.startY - endpointBoundary) < 0.001;
                 const joinsEndpointAtEnd = endpointBoundary !== undefined &&
                   Math.abs(segment.endY - endpointBoundary) < 0.001;
-                drawHoldStroke(
+                drawHoldPath(
                   segment.startY,
                   segment.endY,
                   joinsEndpointAtStart,
                   joinsEndpointAtEnd,
                   joinsEndpointAtStart,
                   joinsEndpointAtEnd,
-                  joinsEndpointAtStart,
-                  joinsEndpointAtEnd,
                 );
+                ctx.fill();
+              }
+
+              ctx.fillStyle = holdGrad;
+
+              // Preserve the portion that was actually held instead of dimming it
+              // together with the failed remainder after an early release.
+              if (n.hitSegmentStartY !== undefined && n.hitSegmentEndY !== undefined) {
+                const hitColor = noteColorFor(n.column);
+                const hitGrad = ctx.createLinearGradient(xPos, n.hitSegmentStartY, xPos, n.hitSegmentEndY);
+                hitGrad.addColorStop(0, applyFade(hitColor, fadeStart));
+                hitGrad.addColorStop(1, applyFade(hitColor, fadeEnd));
+                ctx.fillStyle = hitGrad;
+                drawHoldPath(
+                  getNoteVisualY(n.hitSegmentStartY, colW, settingsSlice),
+                  getNoteVisualY(n.hitSegmentEndY, colW, settingsSlice),
+                );
+                ctx.fill();
+                ctx.fillStyle = holdGrad;
+              }
+
+              if (isDynamicStyle && !isCircleMode) {
+                for (const segment of renderSegments) {
+                  const endpointBoundary = endpointTailSegment?.startY;
+                  const joinsEndpointAtStart = endpointBoundary !== undefined &&
+                    Math.abs(segment.startY - endpointBoundary) < 0.001;
+                  const joinsEndpointAtEnd = endpointBoundary !== undefined &&
+                    Math.abs(segment.endY - endpointBoundary) < 0.001;
+                  drawHoldStroke(
+                    segment.startY,
+                    segment.endY,
+                    joinsEndpointAtStart,
+                    joinsEndpointAtEnd,
+                    joinsEndpointAtStart,
+                    joinsEndpointAtEnd,
+                    joinsEndpointAtStart,
+                    joinsEndpointAtEnd,
+                  );
+                }
               }
 
              if (endpointTailSegment) {

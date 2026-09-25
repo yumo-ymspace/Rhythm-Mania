@@ -45,12 +45,12 @@ body {
   --skin-accent-rgb: 0, 176, 255;
 
   /* Settings shell tokens */
-  --settings-bg: 12 12 18;                 /* slate-ish */
-  --settings-surface: 18 18 26;
+  --settings-bg: 6 26 52;                  /* #061a34 - matching top bar */
+  --settings-surface: 25 52 84;            /* #193454 - matching top active tab */
   --settings-border: 255 255 255;          /* used at low alpha */
-  --settings-text: 226 232 240;             /* slate-200 */
+  --settings-text: 226 232 240;            /* slate-200 */
   --settings-muted: 148 163 184;           /* slate-400 */
-  --settings-changed: 234 179 8;            /* amber-400 — the yellow rail */
+  --settings-changed: 234 179 8;           /* amber-400 — the yellow rail */
 }
 
 /* Dynamic Skin Accent helper classes */
@@ -136,10 +136,10 @@ body {
 
 /* Settings shell */
 .settings-shell {
-  background: linear-gradient(to bottom, rgb(36 37 50 / 0.98), rgb(24 25 35 / 0.98));
+  background: linear-gradient(to bottom, rgb(15 40 70 / 0.98), rgb(6 26 52 / 0.98));
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border-right: 1px solid rgb(var(--settings-border) / 0.06);
+  border-right: 1px solid rgb(var(--settings-border) / 0.08);
   box-shadow: 0 10px 40px rgb(0 0 0 / 0.5);
 }
 
@@ -154,7 +154,7 @@ body {
   transition: background-color 120ms ease;
 }
 .settings-row:hover {
-  background-color: rgb(255 255 255 / 0.02);
+  background-color: rgb(255 255 255 / 0.04);
 }
 
 /* The "changed from default" rail */

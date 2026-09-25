@@ -30,7 +30,7 @@ export default function SettingsToggle({ checked, onChange, id }: SettingsToggle
       />
       <span
         className={`w-9 h-5 rounded-full transition-colors flex-shrink-0 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-[var(--skin-accent)] ${
-          checked ? 'bg-[var(--skin-accent)]' : 'bg-slate-700'
+          checked ? 'bg-[var(--skin-accent)]' : 'bg-[#122844] border border-[#1f3f6b]/50'
         }`}
       >
         <span

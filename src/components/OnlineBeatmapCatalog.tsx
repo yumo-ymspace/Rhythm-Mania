@@ -554,14 +554,12 @@ export default function OnlineBeatmapCatalog({
             key="catalog-panel"
             ref={containerRef}
             className="fixed inset-x-0 top-0 z-[110] w-full max-h-[85vh] md:max-h-[90vh] bg-gradient-to-b from-[#0b1426]/98 via-[#07101e]/98 to-[#050811]/98 border-b border-cyan-500/20 shadow-[0_25px_60px_rgba(0,0,0,0.85),0_0_40px_rgba(0,176,255,0.08)] backdrop-blur-2xl flex flex-col rounded-b-3xl overflow-hidden font-sans text-slate-200"
-            initial={{ y: '-100vh', opacity: 0.6 }}
+            initial={{ y: '-100%', opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
-            exit={{ y: '-100vh', opacity: 0 }}
+            exit={{ y: '-100%', opacity: 0 }}
             transition={{ duration: 0.25, ease: [0.25, 1, 0.5, 1] }}
             style={{ willChange: 'transform, opacity' }}
           >
-            <div className="h-1 w-full bg-gradient-to-r from-cyan-500 via-sky-400 to-indigo-500 shadow-[0_0_12px_rgba(0,176,255,0.5)] flex-none" />
-
             <div className="relative flex-none px-6 md:px-12 py-3.5 border-b border-white/[0.08] flex items-center justify-between bg-[#081326]/90 backdrop-blur-md">
               <div className="flex items-center gap-3">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-500/10 text-cyan-300 shadow-[0_0_12px_rgba(0,176,255,0.2)]" aria-hidden="true">

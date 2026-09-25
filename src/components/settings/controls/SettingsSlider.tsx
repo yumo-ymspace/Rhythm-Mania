@@ -75,7 +75,7 @@ export default function SettingsSlider({ value, min, max, step, onChange, format
       <button 
         type="button"
         onClick={handleDecrement}
-        className="w-8 h-8 flex items-center justify-center rounded-md bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-[var(--skin-accent)] active:scale-95 transition-all shrink-0"
+        className="w-8 h-8 flex items-center justify-center rounded-md bg-[#193454]/70 border border-[#234b79]/40 text-slate-300 hover:text-white hover:bg-[#193454] focus:outline-none focus:ring-2 focus:ring-[var(--skin-accent)] active:scale-95 transition-all shrink-0"
         aria-label="Decrease value"
       >
         <Minus className="w-4 h-4" />
@@ -88,13 +88,13 @@ export default function SettingsSlider({ value, min, max, step, onChange, format
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="flex-1 w-full md:w-36 md:flex-none min-w-0 h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--skin-accent)] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:bg-[var(--skin-accent)] [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:shadow-md"
+        className="flex-1 w-full md:w-36 md:flex-none min-w-0 h-1.5 bg-[#0a203b] border border-[#1b3a60]/50 rounded-lg appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--skin-accent)] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:bg-[var(--skin-accent)] [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:shadow-md"
         style={{ accentColor: 'var(--skin-accent)' }}
       />
       <button 
         type="button"
         onClick={handleIncrement}
-        className="w-8 h-8 flex items-center justify-center rounded-md bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-[var(--skin-accent)] active:scale-95 transition-all shrink-0"
+        className="w-8 h-8 flex items-center justify-center rounded-md bg-[#193454]/70 border border-[#234b79]/40 text-slate-300 hover:text-white hover:bg-[#193454] focus:outline-none focus:ring-2 focus:ring-[var(--skin-accent)] active:scale-95 transition-all shrink-0"
         aria-label="Increase value"
       >
         <Plus className="w-4 h-4" />
@@ -108,7 +108,7 @@ export default function SettingsSlider({ value, min, max, step, onChange, format
           onChange={(e) => setInputValue(e.target.value)}
           onBlur={handleInputSubmit}
           onKeyDown={handleKeyDown}
-          className="w-14 text-right text-sm font-mono bg-slate-800 text-white rounded px-1 py-0.5 outline-none focus:ring-2 focus:ring-[var(--skin-accent)]"
+          className="w-14 text-right text-sm font-mono bg-[#091b30] border border-[#1b3a60]/70 text-white rounded px-1 py-0.5 outline-none focus:ring-2 focus:ring-[var(--skin-accent)]"
         />
       ) : (
         <span 

@@ -47,16 +47,16 @@ export default function SettingsSearchBar({ value, onChange, onClose, shaking }:
   }, [value, onChange, onClose]);
 
   return (
-    <div className="flex-none p-4 border-b border-[var(--settings-border)]/5 flex items-center justify-between">
+    <div className="flex-none p-4 border-b border-white/[0.08] flex items-center justify-between">
       <div className={`relative flex-1 max-w-sm ${shaking ? 'settings-shake' : ''}`}>
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-cyan-300/70" />
         <input
           ref={inputRef}
           type="text"
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder="Search settings... (Ctrl+F)"
-          className="w-full bg-black/20 border border-slate-700/50 rounded-lg pl-9 pr-8 py-2 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-[var(--skin-accent)] focus:ring-1 focus:ring-[var(--skin-accent)] transition-all"
+          className="w-full bg-[#06182e]/80 border border-[#1b3a60]/70 rounded-lg pl-9 pr-8 py-2 text-sm text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[var(--skin-accent)] focus:ring-1 focus:ring-[var(--skin-accent)] transition-all"
         />
         {value && (
           <button
@@ -70,7 +70,7 @@ export default function SettingsSearchBar({ value, onChange, onClose, shaking }:
       
       <button 
         onClick={onClose}
-        className="ml-4 p-2 text-slate-400 hover:text-slate-100 bg-slate-800/50 hover:bg-slate-700/50 rounded-full transition-colors flex-none"
+        className="ml-4 p-2 text-slate-400 hover:text-white bg-[#193454]/60 hover:bg-[#193454] rounded-full transition-colors flex-none"
         title="Close (Esc)"
       >
         <X className="w-5 h-5" />

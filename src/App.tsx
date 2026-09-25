@@ -65,10 +65,33 @@ import { resolveSkinTheme } from './render/skinTheme';
 import { cssColorToHex, parseCssColor } from './render/color';
 
 
+const DEFAULT_MENU_BACKGROUNDS = [
+  '- Y u m i J i-.webp',
+  'Arushii.webp',
+  'Ferineon.webp',
+  'MPDisplay.webp',
+  'PEALEERD_TAK.webp',
+  'Porukana.webp',
+  'RedcXca.webp',
+  'Sm0llBanana.webp',
+  'THICC Jeff.webp',
+  'Triantafyllia.webp',
+  'YellowX21.webp',
+  'mimile1606.webp',
+  'nikio.webp',
+  'serr.webp',
+  'soncak.webp',
+  'wxyz.webp'
+] as const;
+
+function getRandomDefaultBackground(): string {
+  return `/backgrounds/${DEFAULT_MENU_BACKGROUNDS[Math.floor(Math.random() * DEFAULT_MENU_BACKGROUNDS.length)]}`;
+}
+
 const PAGE_TRANSITION_VARIANTS = {
-  initial: { opacity: 0, y: 12 },
-  animate: { opacity: 1, y: 0, transition: { duration: 0.3, ease: 'easeOut' } },
-  exit: { opacity: 0, y: -12, transition: { duration: 0.2, ease: 'easeOut' } }
+  initial: { opacity: 0, y: 14, scale: 0.995 },
+  animate: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] } },
+  exit: { opacity: 0, y: -10, scale: 0.995, transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] } }
 } satisfies Variants;
 
 const LOCAL_STORAGE_SETTINGS_KEY = 'rhythm_mania_v1_settings';
@@ -223,14 +246,21 @@ export default function App() {
     }
     return DEFAULT_SETTINGS;
   });
-  const [songSelectBgUrl, setSongSelectBgUrl] = useState<string>(() => {
-    const bgs = ['- Y u m i J i-.webp','Arushii.webp','Ferineon.webp','MPDisplay.webp','PEALEERD_TAK.webp','Porukana.webp','RedcXca.webp','Sm0llBanana.webp','THICC Jeff.webp','Triantafyllia.webp','YellowX21.webp','mimile1606.webp','nikio.webp','serr.webp','soncak.webp','wxyz.webp'];
-    return `/backgrounds/${bgs[Math.floor(Math.random() * bgs.length)]}`;
-  });
-  const [historyBgUrl, setHistoryBgUrl] = useState<string>(() => {
-    const bgs = ['- Y u m i J i-.webp','Arushii.webp','Ferineon.webp','MPDisplay.webp','PEALEERD_TAK.webp','Porukana.webp','RedcXca.webp','Sm0llBanana.webp','THICC Jeff.webp','Triantafyllia.webp','YellowX21.webp','mimile1606.webp','nikio.webp','serr.webp','soncak.webp','wxyz.webp'];
-    return `/backgrounds/${bgs[Math.floor(Math.random() * bgs.length)]}`;
-  });
+  const [menuBgUrl] = useState<string>(() => getRandomDefaultBackground());
+  const [skinBgUrl] = useState<string>(() => getRandomDefaultBackground());
+  const [songSelectBgUrl, setSongSelectBgUrl] = useState<string>(() => getRandomDefaultBackground());
+  const [historyBgUrl, setHistoryBgUrl] = useState<string>(() => getRandomDefaultBackground());
+
+  const activeBackgroundUrl = React.useMemo(() => {
+    if (currentScreen === 'select') return songSelectBgUrl;
+    if (currentScreen === 'history') return historyBgUrl;
+    if (currentScreen === 'skins') return skinBgUrl;
+    if (currentScreen === 'results') {
+      return selectedBeatmap?.bgUrl || menuBgUrl;
+    }
+    return menuBgUrl;
+  }, [currentScreen, songSelectBgUrl, historyBgUrl, skinBgUrl, selectedBeatmap, menuBgUrl]);
+
   const [showSettings, setShowSettings] = useState<boolean>(false);
   const [showFindBeatmapOverlay, setShowFindBeatmapOverlay] = useState<boolean>(false);
 
@@ -1229,36 +1259,25 @@ export default function App() {
         (currentScreen === 'menu' || currentScreen === 'play' || currentScreen === 'select' || currentScreen === 'history' || currentScreen === 'results' || currentScreen === 'skins') ? 'overflow-hidden' : 'overflow-y-auto overflow-x-hidden'
       }`}
     >
-      {/* DYNAMIC CROSS-FADING BACKGROUND LAYERS */}
-      <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden select-none">
+      {/* UNIFIED DYNAMIC CROSS-FADING BACKGROUND LAYER */}
+      <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden select-none bg-[#050508]">
         <AnimatePresence initial={false}>
-          {currentScreen === 'select' && (
+          {currentScreen !== 'play' && activeBackgroundUrl && (
             <motion.div
-              key={songSelectBgUrl}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
+              key={activeBackgroundUrl}
+              initial={{ opacity: 0, scale: 1.02 }}
+              animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.35, ease: "easeInOut" }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
               className="absolute inset-0 bg-cover bg-center bg-no-repeat bg-fixed"
               style={{
-                backgroundImage: `linear-gradient(rgba(0, 0, 0, ${settings.menuBackgroundDim ?? 0.3}), rgba(0, 0, 0, ${settings.menuBackgroundDim ?? 0.3})), url("${sanitizeCssUrl(songSelectBgUrl)}")`
-              }}
-            />
-          )}
-          {currentScreen === 'history' && (
-            <motion.div
-              key={historyBgUrl}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.35, ease: "easeInOut" }}
-              className="absolute inset-0 bg-cover bg-center bg-no-repeat bg-fixed"
-              style={{
-                backgroundImage: `linear-gradient(rgba(0, 0, 0, ${settings.menuBackgroundDim ?? 0.3}), rgba(0, 0, 0, ${settings.menuBackgroundDim ?? 0.3})), url("${sanitizeCssUrl(historyBgUrl)}")`
+                backgroundImage: `linear-gradient(rgba(0, 0, 0, ${settings.menuBackgroundDim ?? 0.3}), rgba(0, 0, 0, ${settings.menuBackgroundDim ?? 0.3})), url("${sanitizeCssUrl(activeBackgroundUrl)}")`
               }}
             />
           )}
         </AnimatePresence>
+        {/* Atmospheric vignette to ensure contrast */}
+        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/25 pointer-events-none" />
       </div>
 
       {/* Soft glow backdrop (no grid overlay — background art stays clean) */}
@@ -1927,7 +1946,7 @@ export default function App() {
               initial="initial"
               animate="animate"
               exit="exit"
-              className="w-full h-full overflow-hidden bg-zinc-950 flex items-center justify-center"
+              className="w-full h-full overflow-hidden flex items-center justify-center"
             >
               <ResultsScreen
                 scoreState={scoreState}
@@ -2018,23 +2037,19 @@ export default function App() {
         </AnimatePresence>
       </main>
 
-      {showSettings && (
-        <SettingsScreen
-          open
-          onClose={() => setShowSettings(false)}
-          settings={settings}
-          updateSettings={updateSettings}
-        />
-      )}
+      <SettingsScreen
+        open={showSettings}
+        onClose={() => setShowSettings(false)}
+        settings={settings}
+        updateSettings={updateSettings}
+      />
 
-      {showFindBeatmapOverlay && (
-        <OnlineBeatmapCatalog
-          open
-          onClose={() => setShowFindBeatmapOverlay(false)}
-          customMaps={customMaps}
-          onImportPackage={handleImportPackage}
-        />
-      )}
+      <OnlineBeatmapCatalog
+        open={showFindBeatmapOverlay}
+        onClose={() => setShowFindBeatmapOverlay(false)}
+        customMaps={customMaps}
+        onImportPackage={handleImportPackage}
+      />
 
       <LoginModal
         isOpen={showLoginModal}

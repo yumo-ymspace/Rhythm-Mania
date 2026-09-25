@@ -188,16 +188,12 @@ export default function ResultsScreen({
   const currentBg = beatmap.bgUrl || '/backgrounds/nikio.webp';
 
   return (
-    <div id="results-screen-container" className="relative flex flex-col h-full w-full text-slate-100 overflow-hidden bg-zinc-950 select-none">
+    <div id="results-screen-container" className="relative flex flex-col h-full w-full text-slate-100 overflow-hidden bg-transparent select-none">
       
-      {/* 1. FULL VIEWPORT BACKGROUND COVER IMAGE */}
+      {/* 1. FULL VIEWPORT AMBIENT OVERLAY */}
       <div className="absolute inset-0 z-0 pointer-events-none">
-        <div 
-          className="absolute inset-0 bg-cover bg-center opacity-45 scale-102 blur-[2px] transition-all duration-700 ease-in-out"
-          style={{ backgroundImage: `url("${sanitizeCssUrl(currentBg)}")` }}
-        />
         <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/70 to-zinc-900/80" />
-        <div className="absolute inset-0 bg-black/50" />
+        <div className="absolute inset-0 bg-black/40" />
       </div>
 
       {/* 2. TOP BAR HEADER */}

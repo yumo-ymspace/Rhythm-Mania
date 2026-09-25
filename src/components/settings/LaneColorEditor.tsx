@@ -31,21 +31,21 @@ export default function LaneColorEditor({
   const setColors = (next: string[]) => update({ [settingKey]: { ...palettes, [keyCount]: next } } as Partial<GameSettings>);
 
   return (
-    <div className="w-full space-y-3 rounded-xl border border-white/10 bg-black/20 p-3">
+    <div className="w-full space-y-3 rounded-xl border border-white/[0.08] bg-[#071932]/60 p-3">
       <div className="flex flex-wrap gap-1">
         {KEY_COUNTS.map(count => (
-          <button key={count} onClick={() => setKeyCount(count)} className={`rounded px-2 py-1 text-[10px] font-black ${keyCount === count ? 'bg-skin-accent text-slate-950' : 'bg-white/5 text-slate-400 hover:text-white'}`}>{count}K</button>
+          <button key={count} onClick={() => setKeyCount(count)} className={`rounded px-2 py-1 text-[10px] font-black ${keyCount === count ? 'bg-skin-accent text-slate-950 shadow-sm' : 'bg-white/[0.06] text-slate-300 hover:text-white hover:bg-white/[0.1]'}`}>{count}K</button>
         ))}
       </div>
       <div className="flex items-center gap-1.5">
         {colors.map((color, index) => (
           <label key={index} className="min-w-0 flex-1">
-            <span className="mb-1 block text-center font-mono text-[8px] text-slate-500">{index + 1}</span>
+            <span className="mb-1 block text-center font-mono text-[8px] text-slate-400">{index + 1}</span>
             <input aria-label={`${keyCount}K lane ${index + 1} color`} type="color" value={color} onChange={event => setColors(colors.map((value, i) => i === index ? event.target.value : value))} className="h-8 w-full cursor-pointer rounded border-0 bg-transparent p-0" />
           </label>
         ))}
       </div>
-      <button onClick={() => setColors(colors.map(() => colors[0]))} className="w-full rounded-lg border border-white/10 bg-white/5 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-300 transition hover:bg-white/10">
+      <button onClick={() => setColors(colors.map(() => colors[0]))} className="w-full rounded-lg border border-white/[0.08] bg-[#193454]/60 hover:bg-[#193454] py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-200 hover:text-white transition shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
         Link all button colours to lane 1
       </button>
     </div>

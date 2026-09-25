@@ -144,7 +144,13 @@ export default function SongSelect({
 }: SongSelectProps) {
   // Search & Basic UI State
   const [searchTerm, setSearchTerm] = useState<string>('');
-  const [selectedCustomMapId, setSelectedCustomMapId] = useState<string>('');
+  const [selectedCustomMapId, setSelectedCustomMapId] = useState<string>(() => {
+    if (typeof window !== 'undefined' && shouldAutoSelectOnMount) {
+      const savedLastId = localStorage.getItem('rhythm_mania_v1_last_selected_map_id');
+      if (savedLastId) return savedLastId;
+    }
+    return '';
+  });
   const [isMobile, setIsMobile] = useState<boolean>(false);
 
   useEffect(() => {

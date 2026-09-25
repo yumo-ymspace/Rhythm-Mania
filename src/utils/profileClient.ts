@@ -54,7 +54,54 @@ export async function searchProfiles(search: string, signal?: AbortSignal): Prom
   return json.data as ProfileSearchResult[];
 }
 
-export async function fetchPublicProfile(target: ProfileTarget, signal?: AbortSignal): Promise<unknown> {
+export interface RecentPlayItem {
+  id: string;
+  title: string;
+  artist: string;
+  difficulty: string;
+  score: number;
+  accuracy: number;
+  maxCombo?: number;
+  grade: string;
+  mods?: string[];
+  keyCount?: number;
+  difficultyRating?: number;
+  coverUrl?: string;
+  createdAt: string;
+}
+
+export interface PublicProfileData {
+  user: {
+    id: string;
+    username: string;
+    displayName?: string;
+    handle?: string | null;
+    avatarUrl?: string | null;
+    role?: string;
+    createdAt?: string;
+  };
+  isOwn?: boolean;
+  bio?: string;
+  socialLinks?: ProfileSocialLinks;
+  activityStatus?: ProfileActivityStatus;
+  activityMessage?: string;
+  stats: {
+    totalPlays: number;
+    totalScore: number;
+    averageAccuracy: number;
+    bestGrade: string;
+    grades: {
+      SS: number;
+      S: number;
+      A: number;
+    };
+    keyCounts: Array<{ keyCount: number; plays: number }>;
+    mods: Array<{ mod: string; plays: number }>;
+  } | null;
+  recent: RecentPlayItem[];
+}
+
+export async function fetchPublicProfile(target: ProfileTarget, signal?: AbortSignal): Promise<PublicProfileData> {
   const parameter = target.kind === 'userId' ? 'userId' : 'handle';
   const res = await fetch(`/api/profile/get?${parameter}=${encodeURIComponent(target.value)}`, {
     credentials: 'include',
@@ -63,7 +110,7 @@ export async function fetchPublicProfile(target: ProfileTarget, signal?: AbortSi
   });
   const json = await res.json();
   if (!res.ok || !json.success) throw new Error(json.error || 'Unable to load profile');
-  return json.data;
+  return json.data as PublicProfileData;
 }
 
 export async function fetchMyProfile(signal?: AbortSignal): Promise<MyProfileResponse> {

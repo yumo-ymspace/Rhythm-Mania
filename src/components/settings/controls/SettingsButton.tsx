@@ -27,7 +27,7 @@ export default function SettingsButton({ label, onClick, danger, id }: SettingsB
       className={`px-4 py-1.5 rounded text-sm font-medium transition-colors ${
         danger
           ? 'bg-red-500/10 text-red-400 hover:bg-red-500/20 border border-red-500/20'
-          : 'bg-slate-700/50 text-slate-200 hover:bg-slate-700 border border-slate-600/50'
+          : 'bg-[#193454]/70 text-slate-100 hover:bg-[#193454] hover:text-white border border-[#2d5584]/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
       }`}
     >
       {label}

@@ -32,31 +32,31 @@ const SKIN_STYLES: SkinStyle[] = [
     id: 'rhythmmania',
     label: 'RhythmMania Style Rectangular',
     description: 'Glowing rectangular notes with a full-height lane treatment.',
-    previewImage: '/skin/rhythmmania-style-rectangular.png',
+    previewImage: '/skin/rhythmmania-style-rectangular.webp',
   },
   {
     id: 'rhythmmania-3d',
     label: 'RhythmMania 3D Style Rectangular',
     description: 'A converging Babylon.js runway with glowing rectangular notes.',
-    previewImage: '/skin/rhythmmania-3d-style-rectangular.png',
+    previewImage: '/skin/rhythmmania-3d-style-rectangular.webp',
   },
   {
     id: 'rhythmplus',
     label: 'RhythmPlus Classic Style Rectangular',
     description: 'Slim classic bars with a clean, compact playfield read.',
-    previewImage: '/skin/rhythmplus-classic-style-rectangular.png',
+    previewImage: '/skin/rhythmplus-classic-style-rectangular.webp',
   },
   {
     id: 'rhythmplus-dynamic',
     label: 'RhythmPlus Dynamic Style Rectangular',
     description: 'Tall hold blocks and bright timing bars for a more active read.',
-    previewImage: '/skin/rhythmplus-dynamic-style-rectangular.png',
+    previewImage: '/skin/rhythmplus-dynamic-style-rectangular.webp',
   },
   {
     id: 'circle',
     label: 'Circular Style',
     description: 'Round notes and receptors with a soft arcade glow.',
-    previewImage: '/skin/circular-style.png',
+    previewImage: '/skin/circular-style.webp',
   },
 ];
 
@@ -116,6 +116,7 @@ function SkinSetting({
   description,
   settings,
   updateSettings,
+  className,
   children,
 }: {
   id: keyof GameSettings;
@@ -123,12 +124,13 @@ function SkinSetting({
   description: string;
   settings: GameSettings;
   updateSettings: (patch: Partial<GameSettings>) => void;
+  className?: string;
   children: React.ReactNode;
 }) {
   const changed = !isAtDefault(id, settings[id], DEFAULT_SETTINGS);
 
   return (
-    <div className="rounded-lg border border-white/[0.08] bg-[#111119]/75 p-3">
+    <div className={`rounded-lg border border-white/[0.08] bg-[#111119]/75 p-3${className ? ` ${className}` : ''}`}>
       <div className="mb-3 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-sm font-medium text-slate-100">{label}</h3>
@@ -165,7 +167,6 @@ export default function SkinScreen({
   const selectedStyle = getSelectedStyle(settings);
   const selectedSkin = SKIN_STYLES.find((skin) => skin.id === selectedStyle) || SKIN_STYLES[0];
   const isRhythmPlus = selectedStyle === 'rhythmplus' || selectedStyle === 'rhythmplus-dynamic';
-  const [backgroundImage] = useState(() => SKIN_MENU_BACKGROUNDS[Math.floor(Math.random() * SKIN_MENU_BACKGROUNDS.length)]);
   const [skinSettingsQuery, setSkinSettingsQuery] = useState('');
   const normalizedSettingsQuery = skinSettingsQuery.trim().toLowerCase();
   const matchesSkinSetting = (label: string, description: string) =>
@@ -197,14 +198,7 @@ export default function SkinScreen({
   });
 
   return (
-    <section className="relative h-full min-h-0 overflow-hidden bg-[#070b14] text-white" aria-labelledby="skin-assets-title">
-      <div
-        className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat"
-        style={{
-          backgroundImage: `linear-gradient(rgba(0, 0, 0, ${settings.menuBackgroundDim ?? 0.3}), rgba(0, 0, 0, ${settings.menuBackgroundDim ?? 0.3})), url("${sanitizeCssUrl(backgroundImage)}")`,
-        }}
-        aria-hidden="true"
-      />
+    <section className="relative h-full min-h-0 overflow-hidden bg-transparent text-white" aria-labelledby="skin-assets-title">
 
       <div className="relative mx-auto grid h-full min-h-0 w-full max-w-[1280px] grid-rows-[auto_minmax(0,1fr)] gap-4 px-4 pt-3 sm:px-6 sm:pt-5 pb-[max(1rem,calc(0.5rem+env(safe-area-inset-bottom,0px)))] lg:grid-cols-[minmax(0,0.82fr)_minmax(420px,1.18fr)] lg:grid-rows-1 lg:gap-5">
         <div className="flex min-h-0 flex-col overflow-hidden">
@@ -215,7 +209,10 @@ export default function SkinScreen({
 
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <div className="mb-2 flex items-center justify-between gap-3 text-xs">
-              <span className="font-bold uppercase tracking-[0.16em] text-white/45">Currently Equipped</span>
+              <div className="flex flex-col gap-0.5 text-white">
+                <span className="font-bold uppercase tracking-[0.16em]">Skin Sample</span>
+                <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-white">(Not Reflective of Skin Settings)</span>
+              </div>
               <span className="truncate font-medium text-cyan-100">{selectedSkin.label}</span>
             </div>
             <SkinPreview styleId={selectedStyle} />
@@ -283,7 +280,7 @@ export default function SkinScreen({
           </div>
 
           <div className="grid gap-2.5 lg:grid-cols-2">
-            {matchesSkinSetting('Lane colors', 'Set each lane color for every supported key count.') && <SkinSetting id="receptorColorsByKeyCount" label="Lane colors" description="Set each lane color for every supported key count." settings={settings} updateSettings={updateSettings}>
+            {matchesSkinSetting('Lane colors', 'Set each lane color for every supported key count.') && <SkinSetting id="receptorColorsByKeyCount" label="Lane colors" description="Set each lane color for every supported key count." settings={settings} updateSettings={updateSettings} className="lg:col-span-2">
               <LaneColorEditor settings={settings} update={updateSettings} />
             </SkinSetting>}
 
