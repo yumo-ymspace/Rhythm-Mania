@@ -58,7 +58,7 @@ function collectExporterInfo(): ReplayClientInfo | null {
       timezoneOffset,
       screenWidth: typeof window !== 'undefined' ? window.screen?.width : undefined,
       screenHeight: typeof window !== 'undefined' ? window.screen?.height : undefined,
-      appVersion: 'v0.9.4',
+      appVersion: 'v0.9.9',
     };
   } catch { return null; }
 }

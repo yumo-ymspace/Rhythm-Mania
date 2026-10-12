@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { MainMenu } from './components/MainMenu';
 import LoginModal from './components/LoginModal';
+import BetaNoticeModal from './components/BetaNoticeModal';
 import SettingsScreen from './components/SettingsScreen';
 import PersonalHistoryScreen from './components/PersonalHistoryScreen';
 import ProfileScreen from './components/ProfileScreen';
@@ -107,6 +108,9 @@ import {
   SCROLL_SPEED_MAX,
   SCROLL_SPEED_MIN,
 } from './components/settings/defaultSettings';
+
+const BETA_NOTICE_DISMISSED_KEY = 'rhythm_mania_beta_notice_dismissed';
+const V1_BETA_URL = 'https://v1.rhythm-mania.com';
 
 type AppRoute = {
   screen: GameScreen;
@@ -274,6 +278,7 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [showBetaNotice, setShowBetaNotice] = useState(false);
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -293,6 +298,40 @@ export default function App() {
       setCurrentUser(user);
       setAuthLoading(false);
     });
+  }, []);
+
+  // Pre-release beta notice on startup (unless "Do not ask me again" was checked)
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined' && localStorage.getItem(BETA_NOTICE_DISMISSED_KEY) !== 'true') {
+        setShowBetaNotice(true);
+      }
+    } catch {
+      setShowBetaNotice(true);
+    }
+  }, []);
+
+  const handleBetaStay = useCallback((doNotAskAgain: boolean) => {
+    if (doNotAskAgain) {
+      try {
+        localStorage.setItem(BETA_NOTICE_DISMISSED_KEY, 'true');
+      } catch {
+        /* storage unavailable — popup will show again next visit */
+      }
+    }
+    setShowBetaNotice(false);
+  }, []);
+
+  const handleBetaGoToV1 = useCallback((doNotAskAgain: boolean) => {
+    if (doNotAskAgain) {
+      try {
+        localStorage.setItem(BETA_NOTICE_DISMISSED_KEY, 'true');
+      } catch {
+        /* storage unavailable — still navigate */
+      }
+    }
+    setShowBetaNotice(false);
+    window.location.href = V1_BETA_URL;
   }, []);
 
   const handleGoogleSignIn = async () => {
@@ -2057,6 +2096,12 @@ export default function App() {
         onSignIn={handleGoogleSignIn}
         authLoading={authLoading}
         authError={authError}
+      />
+
+      <BetaNoticeModal
+        isOpen={showBetaNotice}
+        onStay={handleBetaStay}
+        onGoToV1={handleBetaGoToV1}
       />
 
       {showLogoutConfirm && (

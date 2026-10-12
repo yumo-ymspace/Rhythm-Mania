@@ -1,7 +1,7 @@
 {
   "name": "rhythm-mania",
   "private": true,
-  "version": "latest",
+  "version": "v0.9.9",
   "type": "module",
   "license": "Proprietary",
   "scripts": {
