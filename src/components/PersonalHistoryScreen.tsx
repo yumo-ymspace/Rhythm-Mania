@@ -1,36 +1,26 @@
 /*
  * RhythmMania - High-Performance Rhythm Game Platform
  * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ *
+ * This source code is licensed under the PolyForm Perimeter License 1.0.1.
+ * You may modify and use this file for non-competing purposes, provided 
+ * that open and explicit attribution is maintained.
+ *
+ * For the full license terms, see the LICENSE file in the root directory
+ * from: https://github.com/yumo-ymspace/RhythmMania
  */
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import {
-  Play,
-  Trash2,
-  Search,
-  Clock,
-  Download,
-  Upload,
-  ArrowLeft,
-  Music,
-  CheckCircle2,
-  AlertTriangle,
-  MoreHorizontal,
-  Shuffle,
-  ChevronDown,
-  Check,
-  X,
-  Loader2,
-} from 'lucide-react';
-import { PlayHistoryRecord, Beatmap, GameSettings } from '../types';
+import { Play, Trash2, Search, Clock, Download, Upload, ArrowLeft, Music, CheckCircle2, AlertTriangle, Shuffle, ChevronDown, Check, X, Loader2, Award, Layers, Settings2, Calendar } from 'lucide-react';
+import { type PlayHistoryRecord, type Beatmap, type GameSettings } from '../types';
 import { sanitizeCssUrl } from '../utils/securityLimits';
 import { downloadReplayExport, parseReplayImport, MAX_IMPORT_FILE_BYTES } from '../utils/replayTransfer';
 import { DEFAULT_SETTINGS, HISTORY_LIMIT_UNLIMITED } from './settings/defaultSettings';
-import metadata from '../../metadata.json';
 import { resolveStarRating } from '../utils/starRating';
 import { getCatalogSetMetadata } from '../utils/catalogSetMetadata';
-import { hasOsuConnection } from '../utils/osuTokenManager';
 import { findMatchingBeatmap } from '../utils/replayManager';
+import { formatPenar } from '../utils/penar';
+import { TriangleField } from '../ui/lazer';
 
 interface PersonalHistoryScreenProps {
   history: PlayHistoryRecord[];
@@ -53,28 +43,19 @@ type KeyCountFilter = 'all' | '4k' | '7k';
 type GradeFilter = 'all' | 's' | 'a' | 'failed';
 type SortOption = 'date_desc' | 'score_desc' | 'accuracy_desc';
 
-const MENU_BACKGROUNDS = [
-  '- Y u m i J i-.webp',
-  'Arushii.webp',
-  'Ferineon.webp',
-  'MPDisplay.webp',
-  'PEALEERD_TAK.webp',
-  'Porukana.webp',
-  'RedcXca.webp',
-  'Sm0llBanana.webp',
-  'THICC Jeff.webp',
-  'Triantafyllia.webp',
-  'YellowX21.webp',
-  'mimile1606.webp',
-  'nikio.webp',
-  'serr.webp',
-  'soncak.webp',
-  'wxyz.webp'
-];
+/** The subset of record/beatmap fields used to resolve a source set id. */
+type SourceSetIdCarrier = {
+  sourceSetId?: number | null | undefined;
+  catalogSetId?: string | null | undefined;
+  chartRevisionId?: string | null | undefined;
+  beatmapId?: string;
+  parentPackageId?: string | undefined;
+  packageId?: string | undefined;
+  originalContent?: string | undefined;
+  coverUrl?: string | undefined;
+};
 
-const DEFAULT_SONG_BANNER = '/backgrounds/Ferineon.webp';
-
-function extractRecordSourceSetId(item: any): number | null {
+function extractRecordSourceSetId(item: SourceSetIdCarrier): number | null {
   let sourceSetId = Number(
     item?.sourceSetId || String(item?.catalogSetId || '').replace(/^osuapi_/, ''),
   );
@@ -128,7 +109,7 @@ function isRecordBeatmapDownloaded(rec: PlayHistoryRecord, allBeatmaps: Beatmap[
   return findMatchingBeatmap(rec, allBeatmaps) !== null;
 }
 
-function getSlimCoverUrl(item: any): string | undefined {
+function getSlimCoverUrl(item: SourceSetIdCarrier): string | undefined {
   const itemCoverUrl = typeof item?.coverUrl === 'string' ? item.coverUrl : undefined;
   if (itemCoverUrl) return itemCoverUrl;
 
@@ -139,10 +120,153 @@ function getSlimCoverUrl(item: any): string | undefined {
     || `https://assets.ppy.sh/beatmaps/${sourceSetId}/covers/slimcover@2x.jpg`;
 }
 
+function getDifficultyColor(rating: number): string {
+  if (rating < 2.0) return 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25';
+  if (rating < 3.5) return 'text-sky-400 bg-sky-500/10 border-sky-500/25';
+  if (rating < 5.0) return 'text-amber-400 bg-amber-500/10 border-amber-500/25';
+  if (rating < 6.5) return 'text-rose-400 bg-rose-500/10 border-rose-500/25';
+  if (rating < 8.0) return 'text-purple-400 bg-purple-500/10 border-purple-500/25';
+  return 'text-slate-100 bg-white/10 border-white/20';
+}
+
+function getGradeBadgeStyle(grade: string, failed?: boolean): { bg: string; text: string; border: string; glow: string } {
+  if (failed || grade === 'F') {
+    return {
+      bg: 'bg-rose-600/15',
+      text: 'text-rose-400',
+      border: 'border-rose-600/40',
+      glow: 'shadow-[0_0_10px_rgba(225,29,72,0.3)]',
+    };
+  }
+  switch (grade) {
+    case 'SS':
+      return {
+        bg: 'bg-zinc-100/15',
+        text: 'text-zinc-100',
+        border: 'border-zinc-200/40',
+        glow: 'shadow-[0_0_12px_rgba(255,255,255,0.35)]',
+      };
+    case 'S':
+      return {
+        bg: 'bg-amber-400/15',
+        text: 'text-amber-300',
+        border: 'border-amber-400/40',
+        glow: 'shadow-[0_0_12px_rgba(250,204,21,0.35)]',
+      };
+    case 'A':
+      return {
+        bg: 'bg-emerald-400/15',
+        text: 'text-emerald-300',
+        border: 'border-emerald-400/40',
+        glow: 'shadow-[0_0_10px_rgba(52,211,153,0.3)]',
+      };
+    case 'B':
+      return {
+        bg: 'bg-blue-400/15',
+        text: 'text-blue-300',
+        border: 'border-blue-400/40',
+        glow: 'shadow-[0_0_10px_rgba(96,165,250,0.3)]',
+      };
+    case 'C':
+      return {
+        bg: 'bg-pink-400/15',
+        text: 'text-pink-300',
+        border: 'border-pink-400/40',
+        glow: 'shadow-[0_0_10px_rgba(244,114,182,0.3)]',
+      };
+    case 'D':
+    default:
+      return {
+        bg: 'bg-rose-400/15',
+        text: 'text-rose-300',
+        border: 'border-rose-400/40',
+        glow: 'shadow-[0_0_10px_rgba(251,113,133,0.3)]',
+      };
+  }
+}
+
+function getGradeTheme(char: string, failed?: boolean) {
+  if (failed || char === 'F') {
+    return {
+      char: 'F',
+      textColor: 'text-rose-500',
+      borderColor: 'border-rose-600/80',
+      radialGlow: 'rgba(225, 29, 72, 0.25)',
+      outerShadow: 'shadow-[0_0_45px_rgba(225,29,72,0.4)]',
+      ringStroke: '#e11d48',
+      accentColor: '#e11d48',
+    };
+  }
+  switch (char) {
+    case 'SS':
+      return {
+        char: 'SS',
+        textColor: 'text-zinc-100',
+        borderColor: 'border-zinc-200/80',
+        radialGlow: 'rgba(255, 255, 255, 0.22)',
+        outerShadow: 'shadow-[0_0_50px_rgba(255,255,255,0.4)]',
+        ringStroke: '#f4f4f5',
+        accentColor: '#ffffff',
+      };
+    case 'S':
+      return {
+        char: 'S',
+        textColor: 'text-amber-300',
+        borderColor: 'border-amber-400/80',
+        radialGlow: 'rgba(251, 191, 36, 0.22)',
+        outerShadow: 'shadow-[0_0_55px_rgba(251,191,36,0.45)]',
+        ringStroke: '#facc15',
+        accentColor: '#fbbf24',
+      };
+    case 'A':
+      return {
+        char: 'A',
+        textColor: 'text-emerald-300',
+        borderColor: 'border-emerald-400/80',
+        radialGlow: 'rgba(52, 211, 153, 0.20)',
+        outerShadow: 'shadow-[0_0_45px_rgba(52,211,153,0.35)]',
+        ringStroke: '#34d399',
+        accentColor: '#34d399',
+      };
+    case 'B':
+      return {
+        char: 'B',
+        textColor: 'text-blue-300',
+        borderColor: 'border-blue-400/80',
+        radialGlow: 'rgba(96, 165, 250, 0.20)',
+        outerShadow: 'shadow-[0_0_45px_rgba(96,165,250,0.35)]',
+        ringStroke: '#60a5fa',
+        accentColor: '#60a5fa',
+      };
+    case 'C':
+      return {
+        char: 'C',
+        textColor: 'text-pink-300',
+        borderColor: 'border-pink-400/80',
+        radialGlow: 'rgba(244, 114, 182, 0.20)',
+        outerShadow: 'shadow-[0_0_45px_rgba(244,114,182,0.35)]',
+        ringStroke: '#f472b6',
+        accentColor: '#f472b6',
+      };
+    case 'D':
+    default:
+      return {
+        char: 'D',
+        textColor: 'text-rose-400',
+        borderColor: 'border-rose-400/80',
+        radialGlow: 'rgba(251, 113, 133, 0.20)',
+        outerShadow: 'shadow-[0_0_45px_rgba(251,113,133,0.35)]',
+        ringStroke: '#fb7185',
+        accentColor: '#fb7185',
+      };
+  }
+}
+
 export default function PersonalHistoryScreen({
   history,
   allBeatmaps,
   onWatchReplay,
+  onViewResult,
   onClearHistory,
   onDeleteRecord,
   onImportRecords,
@@ -151,7 +275,7 @@ export default function PersonalHistoryScreen({
   onBack,
   onSelectSong,
   setHistoryBgUrl,
-  downloadingSetIds = []
+  downloadingSetIds = [],
 }: PersonalHistoryScreenProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [keyFilter, setKeyFilter] = useState<KeyCountFilter>('all');
@@ -162,26 +286,22 @@ export default function PersonalHistoryScreen({
   const [showConfirmClear, setShowConfirmClear] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [importNotice, setImportNotice] = useState<{ text: string; isError?: boolean } | null>(null);
-  const [isMobile, setIsMobile] = useState(false);
-  const [openFilterMenu, setOpenFilterMenu] = useState<'sort' | null>(null);
+  const [openFilterMenu, setOpenFilterMenu] = useState<'sort' | 'retention' | null>(null);
   const [isLaunchingReplay, setIsLaunchingReplay] = useState(false);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
   const importInputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const [randomBg] = useState(() => `/backgrounds/${MENU_BACKGROUNDS[Math.floor(Math.random() * MENU_BACKGROUNDS.length)]}`);
-
-  useEffect(() => {
-    const handleResize = () => setIsMobile(window.innerWidth < 768);
-    handleResize();
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setShowSettingsMenu(false);
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setShowSettingsMenu(false);
+      }
       if (openFilterMenu) {
         const target = e.target as HTMLElement;
-        if (!target.closest('[data-filter-menu]')) setOpenFilterMenu(null);
+        if (!target.closest('[data-filter-menu]')) {
+          setOpenFilterMenu(null);
+        }
       }
     };
     if (showSettingsMenu || openFilterMenu) {
@@ -191,13 +311,6 @@ export default function PersonalHistoryScreen({
   }, [showSettingsMenu, openFilterMenu]);
 
   const handleImportFile = async (file: File) => {
-    if (!hasOsuConnection()) {
-      setImportNotice({
-        text: 'Please connect your osu! account in Settings or Online Catalog before uploading replays so beatmapsets can be searched and downloaded.',
-        isError: true,
-      });
-      return;
-    }
     if (file.size > MAX_IMPORT_FILE_BYTES) {
       setImportNotice({ text: 'Import failed: file exceeds the 64 MB limit.', isError: true });
       return;
@@ -216,7 +329,7 @@ export default function PersonalHistoryScreen({
       const skipped = records.length - added;
       setImportNotice({
         text: `Imported ${added} run${added === 1 ? '' : 's'}` + (skipped > 0 ? ` (${skipped} skipped)` : '') + (rejectedCount > 0 ? ` (${rejectedCount} rejected)` : '') + '.',
-        isError: false
+        isError: false,
       });
     } catch {
       setImportNotice({ text: 'Import failed: could not read the file.', isError: true });
@@ -238,7 +351,7 @@ export default function PersonalHistoryScreen({
         (rec.catalogMapId && b.catalogMapId === rec.catalogMapId) ||
         (rec.beatmapHash && b.beatmapHash === rec.beatmapHash)
       );
-      const coverUrl = (matchedMap as any)?.coverUrl || (matchedMap ? getSlimCoverUrl(matchedMap) : undefined) || getSlimCoverUrl(rec);
+      const coverUrl = matchedMap?.coverUrl || (matchedMap ? getSlimCoverUrl(matchedMap) : undefined) || getSlimCoverUrl(rec);
       return {
         ...rec,
         bgUrl: matchedMap?.bgUrl,
@@ -255,26 +368,38 @@ export default function PersonalHistoryScreen({
         if (searchTerm.trim()) {
           const q = searchTerm.toLowerCase().trim();
           const modsText = rec.mods && rec.mods.length > 0 ? rec.mods.join(' ') : '';
-          if (!rec.beatmapTitle.toLowerCase().includes(q) && !rec.beatmapArtist.toLowerCase().includes(q) && !rec.difficultyName.toLowerCase().includes(q) && !modsText.toLowerCase().includes(q)) return false;
+          if (
+            !rec.beatmapTitle.toLowerCase().includes(q) &&
+            !rec.beatmapArtist.toLowerCase().includes(q) &&
+            !rec.difficultyName.toLowerCase().includes(q) &&
+            !modsText.toLowerCase().includes(q)
+          ) {
+            return false;
+          }
         }
         if (keyFilter === '4k' && rec.keyCount !== 4) return false;
         if (keyFilter === '7k' && rec.keyCount !== 7) return false;
         if (gradeFilter === 's' && rec.grade !== 'S' && rec.grade !== 'SS') return false;
         if (gradeFilter === 'a' && rec.grade !== 'A') return false;
-        if (gradeFilter === 'failed' && !rec.isFailed && rec.grade !== 'F') return false;
+        if (gradeFilter === 'failed' && !rec.failed && rec.grade !== 'F') return false;
         return true;
       })
       .sort((a, b) => {
         if (sortBy === 'score_desc') return b.score - a.score;
         if (sortBy === 'accuracy_desc') return b.accuracy - a.accuracy;
-        return b.timestamp - a.timestamp;
+        return (b.timestamp || 0) - (a.timestamp || 0);
       });
   }, [resolvedRecords, searchTerm, keyFilter, gradeFilter, sortBy]);
 
   useEffect(() => {
     if (filteredHistory.length > 0) {
-      if (!selectedRecordId || !filteredHistory.some(r => r.id === selectedRecordId)) setSelectedRecordId(filteredHistory[0].id);
-    } else setSelectedRecordId(null);
+      if (!selectedRecordId || !filteredHistory.some(r => r.id === selectedRecordId)) {
+        const firstRecord = filteredHistory[0];
+        if (firstRecord) setSelectedRecordId(firstRecord.id);
+      }
+    } else {
+      setSelectedRecordId(null);
+    }
   }, [filteredHistory, selectedRecordId]);
 
   const selectedRecord = useMemo(() => {
@@ -282,10 +407,11 @@ export default function PersonalHistoryScreen({
     return resolvedRecords.find(r => r.id === selectedRecordId) || null;
   }, [resolvedRecords, selectedRecordId]);
 
-  const currentBgUrl = selectedRecord?.bgUrl || randomBg || DEFAULT_SONG_BANNER;
+  const currentBgUrl = selectedRecord?.bgUrl || '';
+  const sanitizedCurrentBg = currentBgUrl ? sanitizeCssUrl(currentBgUrl) : '';
 
   useEffect(() => {
-    if (setHistoryBgUrl) setHistoryBgUrl(currentBgUrl || DEFAULT_SONG_BANNER);
+    if (setHistoryBgUrl) setHistoryBgUrl(currentBgUrl);
   }, [currentBgUrl, setHistoryBgUrl]);
 
   const isRecordDownloading = (rec: PlayHistoryRecord) => {
@@ -300,7 +426,7 @@ export default function PersonalHistoryScreen({
   const handleDeleteRecord = (id: string) => {
     if (selectedRecordId === id) {
       const remaining = filteredHistory.filter(r => r.id !== id);
-      setSelectedRecordId(remaining.length > 0 ? remaining[0].id : null);
+      setSelectedRecordId(remaining[0]?.id ?? null);
     }
     setConfirmDeleteId(null);
     onDeleteRecord(id);
@@ -310,15 +436,20 @@ export default function PersonalHistoryScreen({
     setIsLaunchingReplay(true);
     try {
       const result = await onWatchReplay(record);
-      if (result && !result.success) setImportNotice({ text: result.error || 'Replay playback could not be started.', isError: true });
+      if (result && !result.success) {
+        setImportNotice({ text: result.error || 'Replay playback could not be started.', isError: true });
+      }
     } finally {
       setIsLaunchingReplay(false);
     }
   };
 
-  const getRelativeTime = (ts: number) => {
+  const getRelativeTime = (ts?: number) => {
+    if (!ts) return 'Unknown';
     const d = Date.now() - ts;
-    const m = Math.floor(d / 60000), h = Math.floor(m / 60), days = Math.floor(h / 24);
+    const m = Math.floor(d / 60000);
+    const h = Math.floor(m / 60);
+    const days = Math.floor(h / 24);
     if (m < 1) return 'Just now';
     if (m < 60) return `${m}m ago`;
     if (h < 24) return `${h}h ago`;
@@ -326,25 +457,14 @@ export default function PersonalHistoryScreen({
     return `${Math.floor(days / 30)}mo ago`;
   };
 
-  const getGradeTheme = (grade: string, isFailed?: boolean) => {
-    if (isFailed || grade === 'F') return { label: 'Failed', badge: 'bg-rose-500/15 text-rose-400 border border-rose-500/20', tag: 'F' };
-    switch (grade) {
-      case 'SS': return { label: 'Perfect', badge: 'bg-cyan-500/15 text-cyan-300 border border-cyan-400/30', tag: 'SS' };
-      case 'S': return { label: 'Excellent', badge: 'bg-amber-500/15 text-amber-300 border border-amber-400/25', tag: 'S' };
-      case 'A': return { label: 'Great', badge: 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/20', tag: 'A' };
-      case 'B': return { label: 'Good', badge: 'bg-indigo-500/15 text-indigo-300 border border-indigo-400/20', tag: 'B' };
-      case 'C': return { label: 'Clear', badge: 'bg-purple-500/15 text-purple-300 border border-purple-400/20', tag: 'C' };
-      default: return { label: 'Clear', badge: 'bg-white/10 text-slate-300 border border-white/10', tag: 'D' };
+  const formatDate = (ts?: number) => {
+    if (!ts) return 'Unknown';
+    try {
+      const d = new Date(ts);
+      return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    } catch {
+      return 'Unknown';
     }
-  };
-
-  const getDifficultyColor = (rating: number) => {
-    if (rating < 2.0) return 'text-emerald-400 bg-emerald-500/10 border border-emerald-500/20';
-    if (rating < 3.0) return 'text-cyan-400 bg-cyan-500/10 border border-cyan-500/20';
-    if (rating < 4.0) return 'text-amber-400 bg-amber-500/10 border border-amber-500/20';
-    if (rating < 5.0) return 'text-orange-400 bg-orange-500/10 border border-orange-500/20';
-    if (rating < 6.5) return 'text-rose-400 bg-rose-500/10 border border-rose-500/20';
-    return 'text-purple-400 bg-purple-500/10 border border-purple-500/20';
   };
 
   const handleExportAll = () => {
@@ -354,457 +474,918 @@ export default function PersonalHistoryScreen({
 
   const handleSelectRandom = () => {
     if (filteredHistory.length === 0) return;
-    setSelectedRecordId(filteredHistory[Math.floor(Math.random() * filteredHistory.length)].id);
+    const randomItem = filteredHistory[Math.floor(Math.random() * filteredHistory.length)];
+    if (randomItem) setSelectedRecordId(randomItem.id);
   };
 
   const handleTriggerImport = () => {
-    if (!hasOsuConnection()) {
-      setImportNotice({
-        text: 'Please connect your osu! account in Settings or Online Catalog before uploading replays so beatmapsets can be searched and downloaded.',
-        isError: true,
-      });
-      return;
-    }
     importInputRef.current?.click();
   };
 
-  const handleDrag = (e: React.DragEvent) => { e.preventDefault(); e.stopPropagation(); };
+  const handleDragEnter = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingOver(true);
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingOver(false);
+  };
+
   const handleDrop = async (e: React.DragEvent) => {
-    e.preventDefault(); e.stopPropagation();
-    if (!hasOsuConnection()) {
-      setImportNotice({
-        text: 'Please connect your osu! account in Settings or Online Catalog before uploading replays so beatmapsets can be searched and downloaded.',
-        isError: true,
-      });
-      return;
-    }
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingOver(false);
     const f = e.dataTransfer.files?.[0];
     if (f) await handleImportFile(f);
   };
 
-  if (resolvedRecords.length === 0) {
-    return (
-      <div className="relative w-full h-[calc(100vh_-_64px)] text-slate-100 font-sans select-none overflow-hidden flex flex-col bg-transparent">
-        <div className="absolute bottom-6 left-6 text-xs text-white/40 font-mono z-[100] select-none pointer-events-none">{metadata.version}</div>
-        <div className="absolute inset-0 bg-black/10 backdrop-blur-[0.5px] pointer-events-none z-0" />
-        <input ref={importInputRef} type="file" accept=".rmr,.json,application/json,application/x-rhythmmania-replay" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleImportFile(f); e.target.value = ''; }} />
-        {importNotice && (
-          <div className={`absolute top-0 inset-x-0 z-30 px-5 py-2 flex items-center justify-between gap-3 text-xs font-medium backdrop-blur-xl border-b ${importNotice.isError ? 'bg-rose-950/70 border-rose-500/20 text-rose-200' : 'bg-zinc-900/80 border-cyan-500/20 text-cyan-200'}`}>
-            <div className="flex items-center gap-2">{importNotice.isError ? <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" /> : <CheckCircle2 className="h-4 w-4 text-cyan-400 shrink-0" />}<span>{importNotice.text}</span></div>
-            <button type="button" onClick={() => setImportNotice(null)} className="p-1 rounded-md text-white/50 hover:text-white"><X className="h-3.5 w-3.5" /></button>
-          </div>
-        )}
-        <div className="flex-1 w-full max-w-none pl-0 pr-4 lg:pr-10 min-h-0 pt-0 pb-0 grid grid-cols-1 lg:grid-cols-12 gap-6 z-10 relative overflow-hidden">
-          <div className="lg:col-span-4 flex flex-col gap-4 text-left h-full overflow-y-auto pr-1 pb-[72px] bg-[#0c0c12]/70 border border-white/10 rounded-none shadow-2xl">
-            <div className="flex-1 flex flex-col items-center justify-center text-center py-24 gap-4 opacity-75 p-6 relative z-10">
-              <span className="p-4 bg-pink-500/10 text-pink-500 rounded-full border border-pink-500/20 shadow animate-pulse"><Music className="h-8 w-8 text-pink-500" /></span>
-              <div className="flex flex-col gap-1.5">
-                <h3 className="text-lg font-sans font-black text-white tracking-widest uppercase">No Replays Yet</h3>
-                <p className="text-sm text-slate-400 font-sans max-w-sm leading-relaxed">Complete songs in Song Select or import replays to see your history here.</p>
-                <div className="flex items-center justify-center gap-2 mt-3">
-                  {onSelectSong && <button type="button" onClick={onSelectSong} className="inline-flex items-center justify-center gap-2 rounded-xl border border-cyan-400/35 bg-cyan-400/80 px-4 py-2.5 text-[10px] font-black uppercase tracking-wider text-cyan-950 transition hover:bg-cyan-400"><Music className="h-3.5 w-3.5" /> Song Select</button>}
-                  <button type="button" onClick={handleTriggerImport} className="inline-flex items-center justify-center gap-2 rounded-xl border border-pink-500/35 bg-pink-500/80 px-4 py-2.5 text-[10px] font-black uppercase tracking-wider text-pink-100 transition hover:bg-pink-500"><Upload className="h-3.5 w-3.5" /> Import</button>
-                </div>
-              </div>
-              <button type="button" aria-label="Import replay file" onDragEnter={handleDrag} onDragOver={handleDrag} onDragLeave={handleDrag} onDrop={handleDrop} onClick={handleTriggerImport} className="mt-6 p-3 rounded-xl border border-dashed border-white/10 text-center cursor-pointer hover:border-pink-500/30 bg-black/80 hover:bg-black/90 transition flex flex-col items-center justify-center w-full max-w-sm">
-                <Upload className="h-4 w-4 text-slate-500 mb-1" /><span className="text-[8px] font-mono font-bold text-slate-400 uppercase tracking-widest">DRAG & DROP RMR / JSON TO IMPORT</span>
-              </button>
-            </div>
-          </div>
-          <div className="lg:col-span-4 hidden lg:flex flex-col justify-center items-center pointer-events-none relative select-none" />
-          <div className="lg:col-span-4 hidden lg:flex flex-col gap-3 h-full min-h-0 pt-8 lg:pt-12 -mr-4 lg:-mr-10">
-            <div className="bg-[#0c0c12] border border-white/10 p-8 rounded-xl flex flex-col items-center justify-center text-center text-slate-500 shadow-xl">
-              <Clock className="h-6 w-6 mb-2 text-slate-600" /><p className="text-[11px] font-sans font-black tracking-widest uppercase">No replay matches</p><p className="text-[9px] text-slate-600 font-mono max-w-xs mt-1 uppercase">Play a map or import replays to populate this selector</p>
-            </div>
-          </div>
-        </div>
-        <div className="absolute bottom-0 left-1/2 -translate-x-1/2 z-30 select-none bg-transparent pointer-events-none w-auto pb-[env(safe-area-inset-bottom,0px)]">
-          <div className="flex items-center gap-0.5 bg-[#09090d]/90 backdrop-blur-md border-t border-l border-r border-white/10 rounded-t-2xl pointer-events-auto shadow-2xl">
-            <button type="button" onClick={handleTriggerImport} className="relative flex flex-col items-center justify-center bg-[#1e2326]/90 hover:bg-[#252b2f] border border-white/10 active:brightness-95 w-32 h-16 transition-all duration-150 shadow-md cursor-pointer group rounded-l-xl">
-              <div className="flex flex-col items-center gap-1.5"><Upload className="h-[22px] w-[22px] text-[#a3e635] transition group-hover:scale-110" /><span className="text-sm font-sans font-extrabold text-white tracking-wide leading-none select-none">Import</span></div>
-              <div className="absolute bottom-1 inset-x-0 h-[3px] bg-[#a3e635] rounded-b-xl" />
-            </button>
-            <button type="button" onClick={() => onBack?.()} className="relative flex flex-col items-center justify-center bg-[#1e2326]/90 hover:bg-[#252b2f] border border-white/10 active:brightness-95 w-32 h-16 transition-all duration-150 shadow-md cursor-pointer group rounded-r-xl">
-              <div className="flex flex-col items-center gap-1.5"><ArrowLeft className="h-[22px] w-[22px] text-[#38bdf8] transition group-hover:scale-110" /><span className="text-sm font-sans font-extrabold text-white tracking-wide leading-none select-none">Back</span></div>
-              <div className="absolute bottom-1 inset-x-0 h-[3px] bg-[#38bdf8] rounded-b-xl" />
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  // Selected record stats and judgements
+  const activeGradeTheme = selectedRecord
+    ? getGradeTheme(selectedRecord.grade, selectedRecord.failed)
+    : null;
 
-  if (isMobile) {
-    return (
-      <div className="relative w-full h-[calc(100dvh_-_60px)] sm:h-[calc(100dvh_-_68px)] text-slate-100 font-sans select-none overflow-hidden flex flex-col bg-transparent px-4 py-3 gap-3">
-        <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] pointer-events-none z-0" />
-        <input ref={importInputRef} type="file" accept=".rmr,.json,application/json,application/x-rhythmmania-replay" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleImportFile(f); e.target.value = ''; }} />
-        {importNotice && (
-          <div className={`shrink-0 z-20 px-3 py-2 flex items-center justify-between gap-2 text-xs font-medium backdrop-blur-xl border rounded-xl ${importNotice.isError ? 'bg-rose-950/70 border-rose-500/20 text-rose-200' : 'bg-zinc-900/80 border-cyan-500/20 text-cyan-200'}`}>
-            <div className="flex items-center gap-2 min-w-0">{importNotice.isError ? <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" /> : <CheckCircle2 className="h-4 w-4 text-cyan-400 shrink-0" />}<span className="truncate">{importNotice.text}</span></div>
-            <button type="button" onClick={() => setImportNotice(null)} className="p-1 rounded-md text-white/50 hover:text-white shrink-0"><X className="h-3.5 w-3.5" /></button>
-          </div>
-        )}
+  const activeJudgements = useMemo(() => {
+    if (!selectedRecord?.scoreState) return [];
+    const ss = selectedRecord.scoreState;
+    const total =
+      (ss.perfectCount || 0) +
+      (ss.greatCount || 0) +
+      (ss.goodCount || 0) +
+      (ss.okCount || 0) +
+      (ss.mehCount || 0) +
+      (ss.missCount || 0) || 1;
 
-        {selectedRecord ? (
-          <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#0c0c12]/70 backdrop-blur-md p-4 flex flex-col gap-3 shadow-2xl z-10 shrink-0">
-            <div className="flex items-center gap-3 relative z-10">
-              <div className="w-14 h-14 rounded-xl border border-white/10 bg-slate-900/80 overflow-hidden flex items-center justify-center shrink-0 shadow-md">
-                {currentBgUrl ? (
-                  <img src={currentBgUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" alt="Artwork" />
-                ) : (
-                  <Music className="h-6 w-6 text-pink-500" />
-                )}
-              </div>
-              <div className="flex-1 min-w-0 text-left flex flex-col justify-center">
-                <span className="text-[10px] uppercase font-mono tracking-widest text-pink-500 font-black leading-none mb-1">
-                  {selectedRecord.beatmapArtist || 'Unknown Artist'}
-                </span>
-                <h2 className="font-sans font-black text-base text-white tracking-tight truncate leading-tight">
-                  {selectedRecord.beatmapTitle || 'Unknown Title'}
-                </h2>
-                <span className="text-[10px] text-slate-400 font-mono uppercase mt-0.5 tracking-wide">
-                  {selectedRecord.beatmapDifficulty || 'Normal'} • {selectedRecord.accuracy.toFixed(2)}%
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 relative z-10">
-              {onWatchReplay && selectedRecord.replayFrames && selectedRecord.replayFrames.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => { void onWatchReplay(selectedRecord); }}
-                  className="flex-1 py-2.5 bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-300 font-sans font-black text-xs uppercase tracking-wider rounded-xl flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer"
-                >
-                  <Play className="h-4 w-4 fill-current" />
-                  <span>Replay</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => downloadReplayExport([selectedRecord], `${selectedRecord.beatmapArtist} - ${selectedRecord.beatmapTitle}`)}
-                className="px-3 py-2.5 bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 rounded-xl flex items-center justify-center transition active:scale-95 cursor-pointer"
-                title="Export replay file"
-              >
-                <Download className="h-4 w-4" />
-              </button>
-              {onDeleteRecord && (
-                <button
-                  type="button"
-                  onClick={() => { onDeleteRecord(selectedRecord.id); setSelectedRecordId(null); }}
-                  className="px-3 py-2.5 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 rounded-xl flex items-center justify-center transition active:scale-95 cursor-pointer"
-                  title="Delete record"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-white/10 bg-[#0c0c12]/70 backdrop-blur-md p-6 text-center shadow-2xl z-10 shrink-0">
-            <p className="text-xs text-slate-400 font-mono uppercase font-bold tracking-wider">No record selected</p>
-            <p className="text-[10px] text-slate-500 font-mono mt-1">Select a replay from the list below</p>
-          </div>
-        )}
-
-        <div className="flex items-center gap-2 z-10 shrink-0">
-          <div className="relative flex-1 min-w-0">
-            <Search className="absolute left-3 top-3 h-3.5 w-3.5 text-slate-400" />
-            <input 
-              type="text"
-              placeholder="Search history..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-4 py-2.5 bg-[#0f0e15] border border-white/10 rounded-xl font-sans text-xs text-white placeholder-slate-500 focus:outline-none focus:border-pink-500/50 focus:ring-1 focus:ring-pink-500/30 transition-all shadow-lg"
-            />
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between text-[10px] font-mono font-black text-slate-400 tracking-wider uppercase z-10 px-1 shrink-0">
-          <span>PAST REPLAYS</span>
-          <span className="text-pink-400 font-bold bg-pink-550/10 px-2 py-0.5 rounded border border-pink-500/10">{filteredHistory.length} records</span>
-        </div>
-
-        <div className="flex-1 overflow-y-auto overflow-x-hidden flex flex-col gap-2 z-10 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] pr-0.5 min-h-0">
-          {filteredHistory.length > 0 ? (
-            filteredHistory.map((rec) => {
-              const isSelected = selectedRecordId === rec.id;
-              const theme = getGradeTheme(rec.grade, rec.isFailed);
-              const isItemDownloading = isRecordDownloading(rec);
-
-              return (
-                <div
-                  key={rec.id}
-                  role="button"
-                  tabIndex={0}
-                  aria-pressed={isSelected}
-                  onClick={() => setSelectedRecordId(rec.id)}
-                  className={`group relative border rounded-xl overflow-hidden cursor-pointer select-none transition-all p-3 flex items-center justify-between gap-3 shadow-md active:scale-[0.99] duration-150 ${
-                    isSelected
-                      ? 'border-pink-500 bg-pink-500/5 shadow-[0_0_15px_rgba(236,72,153,0.15)] text-pink-400'
-                      : 'border-white/[0.05] bg-[#0c0c12]/85 hover:bg-[#12121a]/90 hover:border-white/10 text-slate-100'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 relative z-10 min-w-0 flex-1">
-                    <div className="w-10 h-10 rounded-lg bg-slate-900 border border-white/5 overflow-hidden flex items-center justify-center shrink-0">
-                      {rec.coverUrl ? (
-                        <img src={rec.coverUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" alt="" />
-                      ) : (
-                        <Clock className="h-4 w-4 text-pink-500" />
-                      )}
-                    </div>
-                    <div className="text-left min-w-0 flex-1">
-                      <h4 className="font-bold font-sans text-sm text-white tracking-tight truncate leading-snug">
-                        {rec.beatmapTitle}
-                      </h4>
-                      <div className="flex items-center gap-1.5 text-[10px] text-slate-400 font-mono mt-0.5">
-                        <span className="text-slate-200 font-semibold tabular-nums">{rec.score.toLocaleString()}</span><span>•</span><span className="tabular-nums">{rec.accuracy.toFixed(2)}%</span><span>•</span><span>{rec.keyCount}K</span>
-                        {rec.mods && rec.mods.length > 0 && <><span>•</span><span className="text-pink-400 font-sans font-medium text-[9px]">+{rec.mods.join('')}</span></>}
-                        {isItemDownloading && (
-                          <span className="inline-flex items-center gap-1 text-[9px] font-mono text-cyan-300 bg-cyan-500/15 px-1.5 py-0.5 rounded border border-cyan-500/30 animate-pulse">
-                            <Loader2 className="h-2.5 w-2.5 animate-spin" />
-                            <span>Downloading...</span>
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })
-          ) : (
-            <div className="bg-[#0c0c12]/60 border border-white/10 p-8 rounded-2xl flex flex-col items-center justify-center text-center text-slate-500 shadow-xl z-10 py-12">
-              <Clock className="h-6 w-6 mb-2 text-slate-600 animate-pulse" /><p className="text-[10px] font-sans font-black tracking-widest uppercase">No replays found</p><p className="text-[8px] text-slate-600 font-mono mt-1 uppercase max-w-xs">Adjust search or filters, or import replays</p>
-            </div>
-          )}
-        </div>
-
-        <div className="fixed bottom-0 inset-x-0 bg-[#09090d]/95 backdrop-blur-md border-t border-white/10 p-4 pb-[max(1.5rem,calc(0.75rem+env(safe-area-inset-bottom,0px)))] flex items-center justify-between gap-3 z-40 shadow-2xl">
-          <button type="button" onClick={() => { if (onBack) onBack(); }} className="flex-1 py-3.5 bg-[#121216] border border-white/10 rounded-xl flex items-center justify-center gap-2 text-white font-sans font-bold text-xs uppercase cursor-pointer active:brightness-90 active:scale-95 transition-all shadow-md"><ArrowLeft className="h-4 w-4 text-pink-500" /><span>Back</span></button>
-          <button type="button" onClick={handleTriggerImport} className="flex-1 py-3.5 bg-[#121216] border border-white/10 rounded-xl flex items-center justify-center gap-2 text-white font-sans font-bold text-xs uppercase cursor-pointer active:brightness-90 active:scale-95 transition-all shadow-md"><Upload className="h-4 w-4 text-emerald-400" /><span>Import</span></button>
-          <button type="button" onClick={handleSelectRandom} className="flex-1 py-3.5 bg-[#121216] border border-white/10 rounded-xl flex items-center justify-center gap-2 text-white font-sans font-bold text-xs uppercase cursor-pointer active:brightness-90 active:scale-95 transition-all shadow-md"><Shuffle className="h-4 w-4 text-[#38bdf8]" /><span>Random</span></button>
-        </div>
-      </div>
-    );
-  }
+    return [
+      {
+        name: 'Perfect',
+        count: ss.perfectCount || 0,
+        color: '#22d3ee',
+        pillClass: 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40',
+        barClass: 'bg-cyan-400',
+        pct: (((ss.perfectCount || 0) / total) * 100).toFixed(1),
+      },
+      {
+        name: 'Great',
+        count: ss.greatCount || 0,
+        color: '#3b82f6',
+        pillClass: 'bg-blue-500/20 text-blue-300 border border-blue-500/40',
+        barClass: 'bg-blue-400',
+        pct: (((ss.greatCount || 0) / total) * 100).toFixed(1),
+      },
+      {
+        name: 'Good',
+        count: ss.goodCount || 0,
+        color: '#4ade80',
+        pillClass: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40',
+        barClass: 'bg-emerald-400',
+        pct: (((ss.goodCount || 0) / total) * 100).toFixed(1),
+      },
+      {
+        name: 'Ok',
+        count: ss.okCount || 0,
+        color: '#fb923c',
+        pillClass: 'bg-orange-500/20 text-orange-300 border border-orange-500/40',
+        barClass: 'bg-orange-400',
+        pct: (((ss.okCount || 0) / total) * 100).toFixed(1),
+      },
+      {
+        name: 'Meh',
+        count: ss.mehCount || 0,
+        color: '#facc15',
+        pillClass: 'bg-yellow-500/20 text-yellow-300 border border-yellow-500/40',
+        barClass: 'bg-yellow-400',
+        pct: (((ss.mehCount || 0) / total) * 100).toFixed(1),
+      },
+      {
+        name: 'Miss',
+        count: ss.missCount || 0,
+        color: '#ef4444',
+        pillClass: 'bg-rose-500/20 text-rose-300 border border-rose-500/40',
+        barClass: 'bg-rose-500',
+        pct: (((ss.missCount || 0) / total) * 100).toFixed(1),
+      },
+    ];
+  }, [selectedRecord]);
 
   return (
-    <div className="relative w-full h-[calc(100dvh_-_60px)] sm:h-[calc(100dvh_-_68px)] text-slate-100 font-sans select-none overflow-hidden flex flex-col bg-transparent">
-      <div className="absolute bottom-[max(1.5rem,calc(1rem+env(safe-area-inset-bottom,0px)))] left-6 text-xs text-white/40 font-mono z-[100] select-none pointer-events-none">{metadata.version}</div>
-      <div className="absolute inset-0 bg-black/10 backdrop-blur-[0.5px] pointer-events-none z-0" />
-      <div className="absolute inset-0 bg-gradient-to-r from-black/50 via-black/20 to-transparent pointer-events-none z-[1]" />
-      <input ref={importInputRef} type="file" accept=".rmr,.json,application/json,application/x-rhythmmania-replay" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleImportFile(f); e.target.value = ''; }} />
+    <div
+      id="personal-history-screen"
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className="relative flex flex-col h-[calc(100dvh_-_60px)] sm:h-[calc(100dvh_-_68px)] w-full text-slate-100 overflow-hidden bg-zinc-950 select-none font-sans"
+    >
+      {/* 1. FULL VIEWPORT AMBIENT BEATMAP BACKGROUND (triangles when no map art) */}
+      {sanitizedCurrentBg ? (
+        <div
+          className="absolute inset-0 z-0 bg-cover bg-center pointer-events-none filter blur-md opacity-25 scale-105 transition-all duration-700"
+          style={{ backgroundImage: `url("${sanitizedCurrentBg}")` }}
+        />
+      ) : (
+        <div className="absolute inset-0 z-0 pointer-events-none opacity-60">
+          <TriangleField />
+        </div>
+      )}
+      <div className="absolute inset-0 z-0 bg-gradient-to-b from-zinc-950/85 via-zinc-950/90 to-zinc-950 pointer-events-none" />
+
+      {/* Hidden Replay Import Input */}
+      <input
+        ref={importInputRef}
+        type="file"
+        accept=".rmr,.json,application/json,application/x-rhythmmania-replay"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void handleImportFile(f);
+          e.target.value = '';
+        }}
+      />
+
+      {/* Drag & Drop Visual Overlay */}
+      {isDraggingOver && (
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-zinc-950/80 backdrop-blur-md border-2 border-dashed border-skin-accent m-4 rounded-3xl pointer-events-none animate-pulse">
+          <Upload className="h-16 w-16 text-skin-accent mb-3 animate-bounce" />
+          <h3 className="text-xl font-sans font-black text-white uppercase tracking-widest">
+            Drop Replay File Here
+          </h3>
+          <p className="text-xs font-mono text-slate-400 mt-1 uppercase tracking-wider">
+            Supports .rmr and .json replay exports
+          </p>
+        </div>
+      )}
+
+      {/* Alert Notice Toast */}
       {importNotice && (
-        <div className={`absolute top-0 inset-x-0 z-30 px-5 py-2 flex items-center justify-between gap-3 text-xs font-medium backdrop-blur-xl border-b ${importNotice.isError ? 'bg-rose-950/70 border-rose-500/20 text-rose-200' : 'bg-emerald-950/40 border-emerald-500/20 text-emerald-200'}`} role="alert">
-          <div className="flex items-center gap-2">{importNotice.isError ? <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" /> : <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />}<span>{importNotice.text}</span></div>
-          <button type="button" onClick={() => setImportNotice(null)} className="p-1 rounded-md text-white/50 hover:text-white"><X className="h-3.5 w-3.5" /></button>
+        <div
+          role="alert"
+          className={`absolute top-3 left-1/2 -translate-x-1/2 z-40 px-5 py-2.5 flex items-center justify-between gap-3 text-xs font-medium backdrop-blur-xl border rounded-2xl shadow-2xl max-w-lg w-[90%] ${
+            importNotice.isError
+              ? 'bg-rose-950/90 border-rose-500/30 text-rose-200'
+              : 'bg-zinc-900/90 border-cyan-500/30 text-cyan-200'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            {importNotice.isError ? (
+              <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4 text-cyan-400 shrink-0" />
+            )}
+            <span className="truncate">{importNotice.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setImportNotice(null)}
+            className="p-1 rounded-lg text-white/50 hover:text-white shrink-0 transition-colors"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       )}
+
+      {/* Clear Confirmation Modal */}
       {showConfirmClear && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
-          <div className="w-full max-w-sm rounded-2xl bg-zinc-900 border border-white/10 p-5 shadow-2xl text-center">
-            <h3 className="text-base font-semibold text-white mb-1">Clear History?</h3>
-            <p className="text-xs text-slate-400 mb-5">This will erase all {resolvedRecords.length} locally saved play records and replay telemetry. This action cannot be undone.</p>
-            <div className="flex gap-2">
-              <button type="button" onClick={() => setShowConfirmClear(false)} className="flex-1 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-xs font-medium text-slate-300 transition-all">Cancel</button>
-              <button type="button" onClick={() => { onClearHistory(); setSelectedRecordId(null); setShowConfirmClear(false); }} className="flex-1 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-medium text-white transition-all">Clear All</button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+          <div className="w-full max-w-sm rounded-3xl bg-zinc-900 border border-white/10 p-6 shadow-2xl text-center flex flex-col gap-3">
+            <div className="w-12 h-12 rounded-full bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center mx-auto mb-1">
+              <Trash2 className="h-6 w-6" />
+            </div>
+            <h3 className="text-base font-sans font-black text-white uppercase tracking-wider">
+              Clear All Play History?
+            </h3>
+            <p className="text-xs text-slate-400 leading-relaxed font-sans">
+              This will permanently erase all {resolvedRecords.length} locally saved play records and replay telemetry from this device.
+            </p>
+            <div className="flex gap-2.5 mt-3">
+              <button
+                type="button"
+                onClick={() => setShowConfirmClear(false)}
+                className="flex-1 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-xs font-bold text-slate-300 transition-all uppercase tracking-wider"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClearHistory();
+                  setSelectedRecordId(null);
+                  setShowConfirmClear(false);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white transition-all uppercase tracking-wider shadow-lg shadow-rose-600/30"
+              >
+                Clear All
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      <div className="flex-1 w-full max-w-none pl-0 pr-4 lg:pr-10 min-h-0 pt-0 pb-0 grid grid-cols-1 lg:grid-cols-12 gap-6 z-10 relative overflow-hidden">
-        <div className="lg:col-span-4 flex flex-col gap-4 text-left h-full overflow-y-auto pr-1 pb-[72px] bg-[#0c0c12]/70 border border-white/10 rounded-none shadow-2xl">
+      {/* 2. MAIN WORKSPACE: 2-COLUMN SPLIT */}
+      <div className="flex-1 w-full min-h-0 overflow-hidden flex z-10 p-3 sm:p-4 lg:p-6 gap-4 lg:gap-6">
+        
+        {/* ============================================================== */}
+        {/* COLUMN 1: SELECTED REPLAY HERO & DETAILS (LEFT) */}
+        {/* ============================================================== */}
+        <aside
+          className="w-full lg:w-[420px] xl:w-[480px] shrink-0 h-full overflow-y-auto flex-col gap-4 pr-1 flex"
+        >
           {selectedRecord ? (
-            <div className="flex flex-col gap-5 p-5 relative z-10">
-              <div className="space-y-1 text-left">
-                <span className="px-3.5 py-1 bg-skin-accent-dim text-skin-accent text-[9px] tracking-widest uppercase font-mono font-black border border-skin-accent/25 rounded-full inline-block">SELECTED REPLAY</span>
-                <h1 className="text-3xl md:text-4xl font-extrabold text-white tracking-tight font-sans leading-tight break-words mt-2">{selectedRecord.beatmapTitle}</h1>
-                <p className="text-sm text-slate-400 font-bold uppercase tracking-widest mt-1">{selectedRecord.beatmapArtist}</p>
-                <div className="flex items-center gap-2 mt-2 flex-wrap">
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${getDifficultyColor(selectedRecord.starRating)}`}>★ {selectedRecord.starRating.toFixed(2)}</span>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-white/5 border border-white/10 text-slate-300">{selectedRecord.difficultyName}</span>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-white/5 border border-white/10 text-slate-300">{selectedRecord.keyCount}K</span>
-                  {selectedRecord.mods && selectedRecord.mods.length > 0 && <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-pink-500/20 text-pink-300 border border-pink-500/30">+{selectedRecord.mods.join('')}</span>}
-                </div>
-              </div>
+            <div className="flex flex-col gap-4">
+              
+              {/* HERO CARD */}
+              <div className="w-full bg-zinc-950/85 backdrop-blur-xl border border-white/10 rounded-3xl p-4 sm:p-5 shadow-2xl relative overflow-hidden flex flex-col gap-3 sm:gap-4 shrink-0">
+                
+                {/* Ambient Radial Glow */}
+                {activeGradeTheme && (
+                  <div
+                    className="absolute top-1/4 left-1/4 -translate-x-1/2 -translate-y-1/2 w-64 h-64 rounded-full pointer-events-none filter blur-3xl opacity-35 transition-all duration-700"
+                    style={{ backgroundColor: activeGradeTheme.radialGlow }}
+                  />
+                )}
 
-              {isSelectedRecordDownloading && (
-                <div className="flex items-center gap-2.5 px-4 py-3 bg-cyan-500/10 border border-cyan-500/20 rounded-xl text-cyan-300 text-xs font-mono animate-pulse">
-                  <Loader2 className="h-4 w-4 animate-spin text-cyan-400 shrink-0" />
-                  <div className="flex flex-col text-left min-w-0">
-                    <span className="font-bold uppercase tracking-wider text-[10px] text-cyan-200">Downloading Beatmapset</span>
-                    <span className="text-[9px] text-cyan-400/80 truncate">Original beatmapset is being downloaded...</span>
+                {/* Header Tag + Date */}
+                <div className="flex items-center justify-between gap-2 z-10">
+                  <span className="px-3 py-1 bg-skin-accent-dim text-skin-accent text-[9px] tracking-widest uppercase font-mono font-black border border-skin-accent/25 rounded-full">
+                    Selected Replay
+                  </span>
+                  <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400">
+                    <Calendar className="h-3 w-3 text-slate-500" />
+                    <span>{formatDate(selectedRecord.timestamp)}</span>
+                    <span>•</span>
+                    <span>{getRelativeTime(selectedRecord.timestamp)}</span>
                   </div>
                 </div>
-              )}
 
-              <button
-                id="main-left-play-button"
-                onClick={() => void handleWatchRecord(selectedRecord)}
-                disabled={isSelectedRecordDownloading || isLaunchingReplay || !selectedRecord.replayFrames || selectedRecord.replayFrames.length === 0}
-                className={`w-full py-4 bg-[#061a34]/80 hover:bg-[#193454] active:scale-95 text-white font-sans font-black text-base tracking-widest rounded-xl shadow-lg shadow-black/20 flex items-center justify-center gap-2 transform transition hover:scale-[1.01] duration-150 border border-white/10 select-none ${isSelectedRecordDownloading || isLaunchingReplay ? 'opacity-75 cursor-wait' : 'cursor-pointer'} disabled:opacity-30`}
-              >
-                {isSelectedRecordDownloading ? (
-                  <>
-                    <Loader2 className="h-5 w-5 animate-spin text-cyan-300" />
-                    <span>Downloading beatmap...</span>
-                  </>
-                ) : isLaunchingReplay ? (
-                  <>
-                    <Loader2 className="h-5 w-5 animate-spin text-cyan-300" />
-                    <span>Loading Replay...</span>
-                  </>
-                ) : (
-                  <>
-                    <Play className="h-5 w-5 fill-current text-cyan-300" />
-                    <span>Watch Replay</span>
-                  </>
-                )}
-              </button>
-
-              {confirmDeleteId === selectedRecord.id ? (
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => handleDeleteRecord(selectedRecord.id)} className="flex-1 py-3 rounded-xl border border-rose-500 bg-rose-500/80 text-rose-100 text-xs font-black uppercase tracking-wider">Confirm Delete</button>
-                  <button type="button" onClick={() => setConfirmDeleteId(null)} className="flex-1 py-3 rounded-xl border border-white/10 bg-[#12121a]/80 text-slate-300 text-xs font-bold uppercase tracking-wider">Cancel</button>
-                </div>
-              ) : (
-                <button type="button" onClick={() => setConfirmDeleteId(selectedRecord.id)} className="w-full py-3 rounded-xl border border-white/10 bg-[#12121a]/80 text-slate-400 hover:border-rose-500/40 hover:text-rose-300 text-xs font-black uppercase tracking-wider transition flex items-center justify-center gap-1.5"><Trash2 className="h-3.5 w-3.5" /> Delete Replay</button>
-              )}
-
-              <button type="button" onClick={() => downloadReplayExport([selectedRecord], `${selectedRecord.beatmapArtist} - ${selectedRecord.beatmapTitle}`)} className="w-full py-3 rounded-xl border border-white/10 bg-[#12121a]/80 text-slate-300 hover:border-white/20 hover:text-white text-xs font-sans font-bold uppercase tracking-wider transition flex items-center justify-center gap-1.5"><Download className="h-3.5 w-3.5" /> Export RMR</button>
-
-              <button type="button" aria-label="Import replay file" onDragEnter={handleDrag} onDragOver={handleDrag} onDragLeave={handleDrag} onDrop={handleDrop} onClick={handleTriggerImport} className="p-3 rounded-xl border border-dashed border-white/10 text-center cursor-pointer hover:border-pink-500/30 bg-black/80 hover:bg-black/90 transition flex flex-col items-center justify-center">
-                <Upload className="h-4 w-4 text-slate-500 mb-1" /><span className="text-[8px] font-mono font-bold text-slate-400 uppercase tracking-widest">DRAG & DROP RMR / JSON TO IMPORT</span>
-              </button>
-
-              <div className="relative" ref={menuRef}>
-                <button type="button" onClick={() => setShowSettingsMenu(!showSettingsMenu)} className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/5 text-xs font-medium text-slate-300 hover:text-white transition-all">
-                  <MoreHorizontal className="h-4 w-4" /> History Options
-                </button>
-                {showSettingsMenu && (
-                  <div className="absolute left-0 right-0 bottom-full mb-2 rounded-2xl bg-zinc-900/95 border border-white/10 shadow-2xl backdrop-blur-2xl p-2 z-50 text-xs flex flex-col gap-1">
-                    <div className="px-3 py-2 border-b border-white/[0.06]">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block mb-1.5">Retention Limit</span>
-                      <select value={historyLimit} onChange={(e) => onSetHistoryLimit(Number(e.target.value))} className="w-full bg-black/50 border border-white/10 rounded-lg px-2 py-1 text-slate-200 outline-none text-xs">
-                        <option value="10">Keep last 10 plays</option><option value="25">Keep last 25 plays</option><option value="50">Keep last 50 plays</option><option value="100">Keep last 100 plays</option><option value={HISTORY_LIMIT_UNLIMITED}>Unlimited plays</option>
-                      </select>
+                {/* Grade Ring & Song Metadata */}
+                <div className="flex items-center gap-4 z-10">
+                  {/* Argon Grade Hero Badge */}
+                  {activeGradeTheme && (
+                    <div
+                      className={`relative w-24 h-24 sm:w-28 sm:h-28 rounded-full border-4 ${activeGradeTheme.borderColor} ${activeGradeTheme.outerShadow} flex flex-col items-center justify-center shrink-0 transition-all duration-500`}
+                      style={{ backgroundColor: activeGradeTheme.radialGlow }}
+                    >
+                      <svg className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none" viewBox="0 0 100 100">
+                        <circle
+                          cx="50" cy="50" r="46"
+                          fill="none"
+                          stroke="rgba(255,255,255,0.06)"
+                          strokeWidth="3"
+                        />
+                        <circle
+                          cx="50" cy="50" r="46"
+                          fill="none"
+                          stroke={activeGradeTheme.ringStroke}
+                          strokeWidth="3"
+                          strokeDasharray="289"
+                          strokeDashoffset={289 - (289 * (selectedRecord.accuracy / 100))}
+                          strokeLinecap="round"
+                          className="transition-all duration-700"
+                        />
+                      </svg>
+                      <span className={`font-sans font-black tracking-tight text-3xl sm:text-4xl leading-none uppercase ${activeGradeTheme.textColor} select-none drop-shadow z-10`}>
+                        {activeGradeTheme.char}
+                      </span>
+                      <span className="text-white/95 text-[10px] sm:text-xs font-mono font-black tracking-wider mt-0.5 drop-shadow z-10">
+                        {selectedRecord.accuracy.toFixed(2)}%
+                      </span>
                     </div>
-                    <button type="button" onClick={() => { setShowSettingsMenu(false); handleExportAll(); }} className="flex items-center gap-2 px-3 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/[0.06] transition-colors"><Download className="h-3.5 w-3.5" /><span>Export Filtered Plays</span></button>
-                    <button type="button" onClick={() => { setShowSettingsMenu(false); handleTriggerImport(); }} className="flex items-center gap-2 px-3 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/[0.06] transition-colors"><Upload className="h-3.5 w-3.5" /><span>Import Replay File</span></button>
-                    <button type="button" onClick={() => { setShowSettingsMenu(false); setShowConfirmClear(true); }} className="flex items-center gap-2 px-3 py-2 rounded-lg text-rose-400 hover:bg-rose-500/10 transition-colors"><Trash2 className="h-3.5 w-3.5" /><span>Clear All History</span></button>
+                  )}
+
+                  {/* Title & Difficulty info */}
+                  <div className="flex flex-col min-w-0 flex-1 text-left">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold truncate">
+                      {selectedRecord.beatmapArtist || 'Unknown Artist'}
+                    </span>
+                    <h2 className="font-sans font-black text-xl sm:text-2xl text-white tracking-tight truncate leading-tight mt-0.5">
+                      {selectedRecord.beatmapTitle}
+                    </h2>
+                    <div className="flex items-center gap-1.5 flex-wrap mt-2">
+                      <span className={`px-2 py-0.5 rounded text-[9px] font-mono font-bold uppercase border ${getDifficultyColor(selectedRecord.starRating)}`}>
+                        ★ {selectedRecord.starRating.toFixed(2)}
+                      </span>
+                      <span className="px-2 py-0.5 rounded text-[9px] font-mono font-bold uppercase bg-white/5 border border-white/10 text-slate-300">
+                        {selectedRecord.difficultyName}
+                      </span>
+                      <span className="px-2 py-0.5 rounded text-[9px] font-mono font-bold uppercase bg-skin-accent-dim text-skin-accent border border-skin-accent/20">
+                        {selectedRecord.keyCount}K
+                      </span>
+                      {selectedRecord.playedBy && (
+                        <span className="px-2 py-0.5 rounded text-[9px] font-mono uppercase bg-white/5 border border-white/10 text-slate-400">
+                          {selectedRecord.playedBy}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Score & Primary Metrics */}
+                <div className="flex flex-col gap-1 border-t border-white/10 pt-3 z-10">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-sans font-black text-slate-400 uppercase tracking-wider">
+                      Total Score
+                    </span>
+                    {selectedRecord.mods && selectedRecord.mods.length > 0 ? (
+                      <div className="flex items-center gap-1">
+                        {selectedRecord.mods.map(m => (
+                          <span key={m} className="px-1.5 py-0.5 rounded text-[9px] font-mono font-black uppercase bg-pink-500/20 text-pink-300 border border-pink-500/30">
+                            {m}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-[9px] font-mono uppercase text-slate-500 font-bold">
+                        No Mods
+                      </span>
+                    )}
+                  </div>
+                  <h1 className="text-4xl sm:text-5xl font-black text-white tracking-tight font-sans tabular-nums leading-none">
+                    {selectedRecord.score.toLocaleString()}
+                  </h1>
+                  
+                  {/* Secondary Metrics: Accuracy / Combo / PENAR */}
+                  <div className="grid grid-cols-3 gap-2 pt-3 mt-1 border-t border-white/5 text-center sm:text-left">
+                    <div className="flex flex-col">
+                      <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider">
+                        Accuracy
+                      </span>
+                      <span className="text-sm sm:text-base font-black text-white font-mono tabular-nums">
+                        {selectedRecord.accuracy.toFixed(2)}%
+                      </span>
+                    </div>
+                    <div className="flex flex-col">
+                      <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider">
+                        Max Combo
+                      </span>
+                      <span className="text-sm sm:text-base font-black text-white font-mono tabular-nums">
+                        {selectedRecord.maxCombo.toLocaleString()}x
+                      </span>
+                    </div>
+                    <div className="flex flex-col">
+                      <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider">
+                        PP
+                      </span>
+                      <span className="text-sm sm:text-base font-black text-white font-mono">
+                        {formatPenar(selectedRecord.scoreState?.penar)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Downloading Notification */}
+                {isSelectedRecordDownloading && (
+                  <div className="flex items-center gap-2.5 px-3 py-2 bg-cyan-500/10 border border-cyan-500/20 rounded-xl text-cyan-300 text-xs font-mono animate-pulse z-10">
+                    <Loader2 className="h-4 w-4 animate-spin text-cyan-400 shrink-0" />
+                    <span className="text-[10px] uppercase font-bold tracking-wider">
+                      Downloading original beatmapset...
+                    </span>
                   </div>
                 )}
-              </div>
-            </div>
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center text-center py-24 gap-4 opacity-75 p-6 relative z-10">
-              <span className="p-4 bg-pink-500/10 text-pink-500 rounded-full border border-pink-500/20 shadow animate-pulse"><Music className="h-8 w-8 text-pink-500" /></span>
-              <div className="flex flex-col gap-1.5">
-                <h3 className="text-lg font-sans font-black text-white tracking-widest uppercase">No Replay Selected</h3>
-                <p className="text-sm text-slate-400 font-sans max-w-sm leading-relaxed">Select a replay from the list to watch it</p>
-                <div className="flex items-center justify-center gap-2 mt-2">
-                  {onSelectSong && <button type="button" onClick={onSelectSong} className="inline-flex items-center justify-center gap-2 rounded-xl border border-cyan-400/35 bg-cyan-400/80 px-4 py-2.5 text-[10px] font-black uppercase tracking-wider text-cyan-950 transition hover:bg-cyan-400"><Music className="h-3.5 w-3.5" /> Song Select</button>}
-                  <button type="button" onClick={handleTriggerImport} className="inline-flex items-center justify-center gap-2 rounded-xl border border-pink-500/35 bg-pink-500/80 px-4 py-2.5 text-[10px] font-black uppercase tracking-wider text-pink-100 transition hover:bg-pink-500"><Upload className="h-3.5 w-3.5" /> Import</button>
+
+                {/* Action Buttons Row */}
+                <div className="flex flex-col gap-2 pt-2 z-10">
+                  <div className="flex items-center gap-2">
+                    {/* Watch Replay Button */}
+                    <button
+                      type="button"
+                      id="main-left-play-button"
+                      onClick={() => void handleWatchRecord(selectedRecord)}
+                      disabled={isSelectedRecordDownloading || isLaunchingReplay || !selectedRecord.replayFrames || selectedRecord.replayFrames.length === 0}
+                      className={`flex-1 py-2.5 sm:py-3 px-4 bg-skin-accent hover:bg-skin-accent-hover text-slate-950 font-sans font-black text-xs uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-skin-accent/20 active:scale-95 transition-all outline-none cursor-pointer disabled:opacity-30 disabled:pointer-events-none`}
+                    >
+                      {isLaunchingReplay ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin text-slate-950" />
+                          <span>Loading...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Play className="h-4 w-4 fill-current text-slate-950" />
+                          <span>Watch Replay</span>
+                        </>
+                      )}
+                    </button>
+
+                    {/* View Result Button */}
+                    {onViewResult && (
+                      <button
+                        type="button"
+                        id="history-view-results-button"
+                        onClick={() => onViewResult(selectedRecord)}
+                        className="py-2.5 sm:py-3 px-4 bg-zinc-900/90 hover:bg-zinc-800 text-white font-sans font-black text-xs uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 border border-white/10 hover:border-white/20 active:scale-95 transition-all outline-none cursor-pointer shadow-md"
+                        title="View Result Screen"
+                      >
+                        <Award className="h-4 w-4 text-amber-400" />
+                        <span className="hidden sm:inline">Results</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {/* Export Single Replay */}
+                    <button
+                      type="button"
+                      onClick={() => downloadReplayExport([selectedRecord], `${selectedRecord.beatmapArtist} - ${selectedRecord.beatmapTitle}`)}
+                      className="flex-1 py-2 px-3 bg-zinc-900/80 hover:bg-zinc-800 border border-white/10 text-slate-300 hover:text-white rounded-xl flex items-center justify-center gap-1.5 text-xs font-mono font-bold uppercase tracking-wider transition-all active:scale-95 cursor-pointer"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>Export RMR</span>
+                    </button>
+
+                    {/* Delete Record with Confirm */}
+                    {confirmDeleteId === selectedRecord.id ? (
+                      <div className="flex-1 flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteRecord(selectedRecord.id)}
+                          className="flex-1 py-2 px-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-[10px] font-mono font-black uppercase tracking-wider transition-all"
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="py-2 px-2 bg-zinc-800 text-slate-300 rounded-xl text-[10px] font-mono font-bold uppercase tracking-wider"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(selectedRecord.id)}
+                        className="py-2 px-3 bg-rose-950/20 hover:bg-rose-900/30 border border-rose-500/30 text-rose-400 rounded-xl flex items-center justify-center gap-1.5 text-xs font-mono font-bold uppercase tracking-wider transition-all active:scale-95 cursor-pointer"
+                        title="Delete this replay record"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Delete</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
+
               </div>
-            </div>
-          )}
-        </div>
 
-        <div className="lg:col-span-4 hidden lg:flex flex-col justify-center items-center pointer-events-none relative select-none" />
+              {/* JUDGEMENTS BREAKDOWN CARD */}
+              {selectedRecord.scoreState && activeJudgements.length > 0 && (
+                <div className="w-full bg-zinc-950/85 backdrop-blur-xl border border-white/10 rounded-3xl p-5 shadow-xl flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                      <Layers className="w-3.5 h-3.5 text-skin-accent" />
+                      <span>Judgements</span>
+                    </h3>
+                    {selectedRecord.scoreState.unstableRate != null && (
+                      <span className="text-[10px] font-mono text-slate-400 font-bold">
+                        UR: {selectedRecord.scoreState.unstableRate.toFixed(2)}
+                      </span>
+                    )}
+                  </div>
 
-        <div className="lg:col-span-4 flex flex-col gap-3 h-full min-h-0 pt-8 lg:pt-12 -mr-4 lg:-mr-10">
-          <div className="px-4 lg:px-6 relative flex-shrink-0">
-            <Search className="absolute left-7 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
-            <input id="history-search-input" type="text" placeholder="Search replays..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full min-h-[54px] pl-12 pr-24 py-3 bg-[#0f0e15]/80 border border-white/10 rounded-xl font-sans text-base font-bold text-white placeholder-slate-400 focus:outline-none focus:border-skin-accent/50 focus:ring-1 focus:ring-skin-accent/30 transition-all shadow-lg" />
-            <span className="absolute right-7 top-1/2 -translate-y-1/2 px-2 py-0.5 bg-[#1b1c24] border border-white/10 text-[9px] font-mono text-slate-400 font-bold rounded">{filteredHistory.length} matches</span>
-          </div>
-
-          <div className="px-4 lg:px-6 flex-shrink-0 flex flex-wrap items-center gap-1.5 relative z-20">
-            <div className="flex items-center gap-0.5 bg-[#0f0e15] border border-white/10 rounded-lg p-0.5">
-              {(['all', '4k', '7k'] as KeyCountFilter[]).map((mode) => (
-                <button key={mode} type="button" onClick={() => setKeyFilter(mode)} className={`px-2 py-1 rounded-md text-[9px] font-mono font-bold uppercase tracking-wider transition-all ${keyFilter === mode ? 'bg-skin-accent/20 text-skin-accent border border-skin-accent/40' : 'text-slate-500 hover:text-slate-300 border border-transparent'}`}>{mode === 'all' ? 'All Keys' : mode.toUpperCase()}</button>
-              ))}
-            </div>
-            <div className="flex items-center gap-0.5 bg-[#0f0e15] border border-white/10 rounded-lg p-0.5">
-              {([{ id: 'all', label: 'All Grades' }, { id: 's', label: 'S / SS' }, { id: 'a', label: 'A' }, { id: 'failed', label: 'Fails' }] as { id: GradeFilter; label: string }[]).map((g) => (
-                <button key={g.id} type="button" onClick={() => setGradeFilter(g.id)} className={`px-2 py-1 rounded-md text-[9px] font-mono font-bold uppercase tracking-wider transition-all ${gradeFilter === g.id ? 'bg-skin-accent/20 text-skin-accent border border-skin-accent/40' : 'text-slate-500 hover:text-slate-300 border border-transparent'}`}>{g.label}</button>
-              ))}
-            </div>
-            <div className="relative" data-filter-menu>
-              <button type="button" onClick={() => setOpenFilterMenu(openFilterMenu === 'sort' ? null : 'sort')} className="flex items-center gap-1 px-2 py-1.5 bg-[#0f0e15] border border-white/10 rounded-lg text-[9px] font-mono font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200 hover:border-white/20 transition-all">Sort: <span className="text-white">{sortBy === 'date_desc' ? 'Recent' : sortBy === 'score_desc' ? 'Score' : 'Accuracy'}</span><ChevronDown className="h-3 w-3" /></button>
-              {openFilterMenu === 'sort' && (
-                <div className="absolute left-0 top-full mt-1 z-40 bg-[#12121a] border border-white/10 rounded-lg shadow-2xl py-1 min-w-[140px]">
-                  {([{ id: 'date_desc', label: 'Recent' }, { id: 'score_desc', label: 'Score' }, { id: 'accuracy_desc', label: 'Accuracy' }] as { id: SortOption; label: string }[]).map(opt => (
-                    <button key={opt.id} onClick={() => { setSortBy(opt.id); setOpenFilterMenu(null); }} className={`w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-mono uppercase tracking-wider transition-colors ${sortBy === opt.id ? 'text-skin-accent bg-skin-accent/10' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}>{opt.label}{sortBy === opt.id && <Check className="h-3 w-3" />}</button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto overflow-x-hidden py-1 flex flex-col gap-1 relative z-10 min-h-0 pb-[72px]">
-            {filteredHistory.length > 0 ? (
-              filteredHistory.map((rec) => {
-                const isActive = selectedRecordId === rec.id;
-                const banner = rec.coverUrl || DEFAULT_SONG_BANNER;
-                const theme = getGradeTheme(rec.grade, rec.isFailed);
-                const isItemDownloading = isRecordDownloading(rec);
-                return (
-                  <div key={rec.id} className="flex flex-col gap-0 transition-all pl-8">
-                    <div role="button" tabIndex={0} aria-pressed={isActive}
-                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedRecordId(rec.id); } }}
-                      onClick={() => setSelectedRecordId(rec.id)}
-                      className={`group transition-all duration-300 relative border-l border-t border-b cursor-pointer select-none overflow-hidden rounded-l-xl ${isActive ? 'border-skin-accent shadow-skin-accent-glow bg-[#1a1726]/70 ml-[-20px]' : 'border-white/[0.03] bg-[#0c0c12]/70 hover:bg-[#12121a]/80 hover:border-white/10'} border-r-0`}>
-                      <img src={banner} className="absolute inset-0 h-full w-full object-cover opacity-75 pointer-events-none" referrerPolicy="no-referrer" loading="eager" decoding="async" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = DEFAULT_SONG_BANNER; }} alt="" />
-                      <div className="absolute inset-0 bg-[#0c0c12]/60 pointer-events-none" />
-                      <div className="relative flex items-center justify-between p-4 py-3">
-                        <div className="flex flex-col text-left overflow-hidden min-w-0 pr-20 flex-1">
-                          <span className="text-[10px] uppercase font-mono tracking-wider text-skin-accent mb-0.5 leading-none truncate">{rec.beatmapArtist || 'Unknown Artist'}</span>
-                          <h4 className="font-extrabold font-sans text-lg lg:text-xl text-white tracking-tight truncate leading-tight">{rec.beatmapTitle}</h4>
-                          <span className="text-[10px] text-slate-400 font-mono mt-1 uppercase font-black tracking-normal truncate">{rec.difficultyName} • {rec.keyCount}K • {getRelativeTime(rec.timestamp)}</span>
-                          <div className="flex items-center gap-1.5 mt-1.5 text-[10px] font-mono flex-wrap">
-                            <span className="text-slate-200 font-semibold tabular-nums">{rec.score.toLocaleString()}</span><span className="text-slate-500">•</span><span className="text-cyan-300 font-bold tabular-nums">{rec.accuracy.toFixed(2)}%</span><span className="text-slate-500">•</span><span className="text-slate-400">{rec.maxCombo}x</span>
-                            {rec.mods && rec.mods.length > 0 && <span className="text-pink-400 font-sans font-bold text-[10px]">+{rec.mods.join('')}</span>}
-                            {isItemDownloading && (
-                              <span className="inline-flex items-center gap-1 text-[9px] font-mono text-cyan-300 bg-cyan-500/15 px-1.5 py-0.5 rounded border border-cyan-500/30 animate-pulse">
-                                <Loader2 className="h-2.5 w-2.5 animate-spin" />
-                                <span>Downloading...</span>
-                              </span>
-                            )}
-                          </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {activeJudgements.map(j => (
+                      <div
+                        key={j.name}
+                        className="bg-zinc-900/60 border border-white/5 rounded-xl p-2.5 flex flex-col justify-between gap-1.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className={`px-2 py-0.2 rounded text-[9px] font-black uppercase tracking-wider ${j.pillClass}`}>
+                            {j.name}
+                          </span>
+                          <span className="font-mono text-sm font-black text-white tabular-nums">
+                            {j.count.toLocaleString()}
+                          </span>
                         </div>
-                        <div className="flex flex-col items-center gap-1.5 shrink-0 select-none">
-                          <span className={`inline-flex items-center justify-center h-8 w-8 rounded-lg font-bold text-xs font-sans ${theme.badge}`}>{theme.tag}</span>
-                          <span className={`px-1.5 py-0.5 rounded text-[8px] font-mono font-bold uppercase border ${getDifficultyColor(rec.starRating)}`}>★ {rec.starRating.toFixed(1)}</span>
+                        <div className="w-full flex items-center gap-1.5">
+                          <div className="flex-1 h-1 bg-zinc-800 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full ${j.barClass} rounded-full transition-all duration-500`}
+                              style={{ width: `${j.pct}%` }}
+                            />
+                          </div>
+                          <span className="text-[8px] font-mono text-slate-500 shrink-0">
+                            {j.pct}%
+                          </span>
                         </div>
                       </div>
-                    </div>
+                    ))}
                   </div>
+                </div>
+              )}
+
+            </div>
+          ) : (
+            /* Empty selection state */
+            <div className="h-64 flex flex-col items-center justify-center text-center p-6 bg-zinc-950/60 border border-white/10 rounded-3xl text-slate-500 space-y-2">
+              <Clock className="h-8 w-8 opacity-30 text-slate-400" />
+              <p className="font-sans font-bold text-xs uppercase tracking-wider text-slate-400">
+                No replay selected
+              </p>
+              <p className="text-[10px] font-mono text-slate-600">
+                Select a replay from the list on the right to inspect its stats.
+              </p>
+            </div>
+          )}
+        </aside>
+
+        {/* ============================================================== */}
+        {/* COLUMN 2: SEARCH, FILTERS & REPLAYS LIST (RIGHT) */}
+        {/* ============================================================== */}
+        <main
+          className="flex-1 min-w-0 h-full flex-col gap-3 overflow-hidden flex"
+        >
+          {/* TOP SEARCH & FILTER BAR */}
+          <div className="w-full bg-zinc-950/80 backdrop-blur-xl border border-white/10 rounded-2xl p-3 flex flex-col gap-2.5 shrink-0 shadow-lg relative z-30">
+            {/* Search Input */}
+            <div className="relative w-full">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <input
+                id="history-search-input"
+                type="text"
+                placeholder="Search replays by title, artist, difficulty, mods..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-10 pr-24 py-2.5 bg-zinc-900/90 border border-white/10 rounded-xl font-sans text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-skin-accent/50 focus:ring-1 focus:ring-skin-accent/30 transition-all"
+              />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 px-2 py-0.5 bg-white/5 border border-white/10 text-[9px] font-mono text-slate-400 font-bold rounded-md">
+                {filteredHistory.length} matches
+              </span>
+            </div>
+
+            {/* Filter Pills Row */}
+            <div className="flex items-center justify-between gap-2 flex-wrap text-xs">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {/* Key Mode Filter */}
+                <div className="flex items-center bg-zinc-900 p-0.5 rounded-xl border border-white/10">
+                  {(['all', '4k', '7k'] as KeyCountFilter[]).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setKeyFilter(mode)}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider transition-all ${
+                        keyFilter === mode
+                          ? 'bg-skin-accent text-slate-950 shadow-sm font-black'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {mode === 'all' ? 'All Keys' : mode.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Grade Filter */}
+                <div className="flex items-center bg-zinc-900 p-0.5 rounded-xl border border-white/10">
+                  {([
+                    { id: 'all', label: 'All' },
+                    { id: 's', label: 'S / SS' },
+                    { id: 'a', label: 'A' },
+                    { id: 'failed', label: 'Fails' },
+                  ] as { id: GradeFilter; label: string }[]).map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => setGradeFilter(g.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider transition-all ${
+                        gradeFilter === g.id
+                          ? 'bg-skin-accent text-slate-950 shadow-sm font-black'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Sort Dropdown & History Settings */}
+              <div className="flex items-center gap-1.5 relative" data-filter-menu>
+                <button
+                  type="button"
+                  onClick={() => setOpenFilterMenu(openFilterMenu === 'sort' ? null : 'sort')}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-900 border border-white/10 rounded-xl text-[10px] font-mono font-bold uppercase tracking-wider text-slate-300 hover:text-white hover:border-white/20 transition-all"
+                >
+                  <span className="text-slate-500">Sort:</span>
+                  <span className="text-white">
+                    {sortBy === 'date_desc' ? 'Recent' : sortBy === 'score_desc' ? 'Score' : 'Accuracy'}
+                  </span>
+                  <ChevronDown className="h-3 w-3 text-slate-400" />
+                </button>
+
+                {openFilterMenu === 'sort' && (
+                  <div className="absolute right-0 top-full mt-1.5 z-50 bg-zinc-900 border border-white/10 rounded-xl shadow-2xl py-1 min-w-[140px] text-xs">
+                    {([
+                      { id: 'date_desc', label: 'Recent' },
+                      { id: 'score_desc', label: 'Score' },
+                      { id: 'accuracy_desc', label: 'Accuracy' },
+                    ] as { id: SortOption; label: string }[]).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setSortBy(opt.id);
+                          setOpenFilterMenu(null);
+                        }}
+                        className={`w-full flex items-center justify-between px-3 py-2 text-[10px] font-mono uppercase tracking-wider transition-colors ${
+                          sortBy === opt.id
+                            ? 'text-skin-accent bg-skin-accent/10 font-bold'
+                            : 'text-slate-400 hover:text-white hover:bg-white/5'
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        {sortBy === opt.id && <Check className="h-3 w-3" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* History Options Dropdown */}
+                <div className="relative" ref={menuRef}>
+                  <button
+                    type="button"
+                    onClick={() => setShowSettingsMenu(!showSettingsMenu)}
+                    className="p-1.5 bg-zinc-900 hover:bg-zinc-800 border border-white/10 rounded-xl text-slate-400 hover:text-white transition-all"
+                    title="History Settings & Actions"
+                  >
+                    <Settings2 className="h-4 w-4" />
+                  </button>
+
+                  {showSettingsMenu && (
+                    <div className="absolute right-0 top-full mt-1.5 z-50 rounded-2xl bg-zinc-900/98 border border-white/20 shadow-[0_16px_40px_rgba(0,0,0,0.85)] backdrop-blur-2xl p-2 min-w-[200px] text-xs flex flex-col gap-1">
+                      <div className="px-3 py-2 border-b border-white/10">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
+                          Retention Limit
+                        </span>
+                        <select
+                          value={historyLimit}
+                          onChange={(e) => onSetHistoryLimit(Number(e.target.value))}
+                          className="w-full bg-black/60 border border-white/10 rounded-lg px-2 py-1 text-slate-200 outline-none text-xs"
+                        >
+                          <option value="10">Keep last 10 plays</option>
+                          <option value="25">Keep last 25 plays</option>
+                          <option value="50">Keep last 50 plays</option>
+                          <option value="100">Keep last 100 plays</option>
+                          <option value={HISTORY_LIMIT_UNLIMITED}>Unlimited plays</option>
+                        </select>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowSettingsMenu(false);
+                          handleExportAll();
+                        }}
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl text-slate-300 hover:text-white hover:bg-white/5 transition-colors text-left"
+                      >
+                        <Download className="h-3.5 w-3.5 text-cyan-400" />
+                        <span>Export All Records</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowSettingsMenu(false);
+                          handleTriggerImport();
+                        }}
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl text-slate-300 hover:text-white hover:bg-white/5 transition-colors text-left"
+                      >
+                        <Upload className="h-3.5 w-3.5 text-emerald-400" />
+                        <span>Import Replay File</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowSettingsMenu(false);
+                          setShowConfirmClear(true);
+                        }}
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl text-rose-400 hover:bg-rose-500/10 transition-colors text-left font-semibold"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Clear All History</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+              </div>
+            </div>
+          </div>
+
+          {/* SCROLLABLE REPLAYS LIST */}
+          <div className="flex-1 overflow-y-auto space-y-2 pr-1 min-h-0">
+            {filteredHistory.length > 0 ? (
+              filteredHistory.map((rec) => {
+                const isSelected = selectedRecordId === rec.id;
+                const banner = rec.coverUrl || '';
+                const badgeStyle = getGradeBadgeStyle(rec.grade, rec.failed);
+                const isItemDownloading = isRecordDownloading(rec);
+
+                return (
+                  <button
+                    key={rec.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedRecordId(rec.id);
+                    }}
+                    className={`w-full text-left rounded-2xl border transition-all duration-200 cursor-pointer relative overflow-hidden flex flex-col p-3.5 gap-2 ${
+                      isSelected
+                        ? 'bg-zinc-900/90 border-skin-accent shadow-[0_0_20px_rgba(34,211,238,0.2)]'
+                        : 'bg-zinc-950/70 hover:bg-zinc-900/60 border-white/5 hover:border-white/15'
+                    }`}
+                  >
+                    {/* Background Banner with Gradient Tint */}
+                    {banner ? (
+                      <img
+                        src={banner}
+                        alt=""
+                        className="absolute inset-0 h-full w-full object-cover opacity-15 pointer-events-none"
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.style.display = 'none';
+                        }}
+                      />
+                    ) : null}
+                    <div className="absolute inset-0 bg-gradient-to-r from-zinc-950/95 via-zinc-950/80 to-zinc-950/60 pointer-events-none" />
+
+                    {/* Active highlight bar */}
+                    {isSelected && (
+                      <div className="absolute top-0 left-0 bottom-0 w-1.5 bg-skin-accent shadow-sm" />
+                    )}
+
+                    {/* Primary Row: Rank + Grade + Title/Artist + Star Rating */}
+                    <div className="relative flex items-center justify-between gap-3 z-10">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        {/* Grade Badge */}
+                        <span
+                          className={`w-7 h-7 flex items-center justify-center rounded-lg text-xs font-black font-mono shrink-0 border ${badgeStyle.bg} ${badgeStyle.text} ${badgeStyle.border} ${badgeStyle.glow}`}
+                        >
+                          {rec.grade}
+                        </span>
+
+                        {/* Title & Artist */}
+                        <div className="flex flex-col min-w-0 text-left">
+                          <h4 className="font-sans font-black text-sm sm:text-base text-white tracking-tight truncate leading-tight">
+                            {rec.beatmapTitle}
+                          </h4>
+                          <span className="text-[10px] text-slate-400 font-mono uppercase truncate mt-0.5">
+                            {rec.beatmapArtist || 'Unknown Artist'} • <span className="text-slate-300 font-bold">{rec.difficultyName}</span> • {rec.keyCount}K
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Right Meta: Star Rating & Relative Time */}
+                      <div className="flex flex-col items-end shrink-0 gap-1">
+                        <span className={`px-2 py-0.5 rounded text-[9px] font-mono font-bold uppercase border ${getDifficultyColor(rec.starRating)}`}>
+                          ★ {rec.starRating.toFixed(2)}
+                        </span>
+                        <span className="text-[9px] font-mono text-slate-500">
+                          {getRelativeTime(rec.timestamp)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Secondary Row: Score, Accuracy, Max Combo, PENAR, Mods */}
+                    <div className="relative flex items-center justify-between text-[11px] font-mono text-slate-400 pt-1 border-t border-white/5 z-10">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-white font-black text-sm tabular-nums">
+                          {rec.score.toLocaleString()}
+                        </span>
+                        <span className="text-slate-600">•</span>
+                        <span className="text-cyan-300 font-bold tabular-nums">
+                          {rec.accuracy.toFixed(2)}%
+                        </span>
+                        <span className="text-slate-600">•</span>
+                        <span className="text-slate-300">
+                          {rec.maxCombo}x
+                        </span>
+                        <span className="text-slate-600">•</span>
+                        <span className="text-slate-400">
+                          PP: {formatPenar(rec.scoreState?.penar)}
+                        </span>
+                      </div>
+
+                      {/* Mod Pills / Downloading Indicator */}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isItemDownloading && (
+                          <span className="inline-flex items-center gap-1 text-[9px] font-mono text-cyan-300 bg-cyan-500/15 px-1.5 py-0.5 rounded-md border border-cyan-500/30 animate-pulse">
+                            <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                            <span>Downloading</span>
+                          </span>
+                        )}
+                        {rec.mods && rec.mods.length > 0 ? (
+                          <div className="flex items-center gap-0.5">
+                            {rec.mods.map((m) => (
+                              <span
+                                key={m}
+                                className="px-1.5 py-0.2 bg-pink-500/15 border border-pink-500/30 rounded text-[9px] font-black font-mono text-pink-300"
+                              >
+                                {m}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+
+                  </button>
                 );
               })
             ) : (
-              <div className="bg-[#0c0c12] border border-white/10 p-8 rounded-xl flex flex-col items-center justify-center text-center text-slate-500 shadow-xl mx-4">
-                <Clock className="h-6 w-6 mb-2 text-slate-600" /><p className="text-[11px] font-sans font-black tracking-widest uppercase">No replays matches</p><p className="text-[9px] text-slate-600 font-mono max-w-xs mt-1 uppercase">Adjust search or filters, or import replays</p>
+              /* Empty Search / Filter State */
+              <div className="h-64 flex flex-col items-center justify-center text-center p-8 bg-zinc-950/60 border border-white/10 rounded-3xl text-slate-500 space-y-3">
+                <Clock className="h-8 w-8 opacity-30 text-slate-400" />
+                <div className="flex flex-col gap-1">
+                  <p className="font-sans font-black text-sm uppercase tracking-wider text-slate-300">
+                    No replay matches found
+                  </p>
+                  <p className="text-xs font-mono text-slate-500 max-w-sm">
+                    {searchTerm || keyFilter !== 'all' || gradeFilter !== 'all'
+                      ? 'Try clearing or changing your search filters to find more plays.'
+                      : 'Play beatmaps or import replay files to populate your history.'}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 mt-2">
+                  {onSelectSong && (
+                    <button
+                      type="button"
+                      onClick={onSelectSong}
+                      className="px-4 py-2 bg-skin-accent hover:bg-skin-accent-hover text-slate-950 rounded-xl text-xs font-bold uppercase tracking-wider transition-all"
+                    >
+                      Go to Song Select
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleTriggerImport}
+                    className="px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 text-white rounded-xl text-xs font-bold uppercase tracking-wider transition-all"
+                  >
+                    Import Replay
+                  </button>
+                </div>
               </div>
             )}
           </div>
-        </div>
+        </main>
+
       </div>
 
-      <div className="absolute bottom-0 left-1/2 -translate-x-1/2 z-30 select-none bg-transparent pointer-events-none w-auto pb-[env(safe-area-inset-bottom,0px)]">
-        <div className="flex items-center gap-0.5 bg-[#09090d]/90 backdrop-blur-md border-t border-l border-r border-white/10 rounded-t-2xl pointer-events-auto shadow-2xl">
-          <button type="button" onClick={handleTriggerImport} className="relative flex flex-col items-center justify-center bg-[#1e2326]/90 hover:bg-[#252b2f] border border-white/10 active:brightness-95 w-32 h-16 transition-all duration-150 shadow-md cursor-pointer group rounded-l-xl">
-            <div className="flex flex-col items-center gap-1.5"><Upload className="h-[22px] w-[22px] text-[#a3e635] transition group-hover:scale-110" /><span className="text-sm font-sans font-extrabold text-white tracking-wide leading-none select-none">Import</span></div>
-            <div className="absolute bottom-1 inset-x-0 h-[3px] bg-[#a3e635] rounded-b-xl" />
+      {/* 3. DOCKED FOOTER ACTION BAR */}
+      <footer className="h-16 w-full bg-zinc-950/90 backdrop-blur-md border-t border-white/10 px-4 md:px-8 flex items-center justify-between z-20 shrink-0">
+        
+        {/* Left: Back Button */}
+        <button
+          type="button"
+          onClick={() => onBack?.()}
+          className="py-2.5 px-4 md:px-6 bg-zinc-900/90 hover:bg-zinc-800 text-white font-sans font-black text-xs uppercase tracking-wider rounded-xl flex items-center gap-2 border border-white/10 hover:border-white/20 active:scale-95 transition-all outline-none cursor-pointer shadow-md"
+        >
+          <ArrowLeft className="h-4 w-4 text-cyan-400" />
+          <span>Back</span>
+        </button>
+
+        {/* Center / Right: Actions */}
+        <div className="flex items-center gap-2 md:gap-3">
+          {/* Song Select Shortcut */}
+          {onSelectSong && (
+            <button
+              type="button"
+              onClick={onSelectSong}
+              className="py-2.5 px-3 md:px-5 bg-zinc-900/90 hover:bg-zinc-800 text-white font-sans font-black text-xs uppercase tracking-wider rounded-xl flex items-center gap-2 border border-white/10 hover:border-white/20 active:scale-95 transition-all outline-none cursor-pointer shadow-md"
+            >
+              <Music className="h-4 w-4 text-amber-400" />
+              <span className="hidden sm:inline">Song Select</span>
+            </button>
+          )}
+
+          {/* Random Replay Button */}
+          <button
+            type="button"
+            onClick={handleSelectRandom}
+            disabled={filteredHistory.length === 0}
+            className="py-2.5 px-3 md:px-5 bg-zinc-900/90 hover:bg-zinc-800 text-white font-sans font-black text-xs uppercase tracking-wider rounded-xl flex items-center gap-2 border border-white/10 hover:border-white/20 active:scale-95 transition-all outline-none cursor-pointer shadow-md disabled:opacity-30 disabled:pointer-events-none"
+            title="Select a random replay from the list"
+          >
+            <Shuffle className="h-4 w-4 text-sky-400" />
+            <span className="hidden sm:inline">Random</span>
           </button>
-          <button type="button" onClick={handleSelectRandom} className="relative flex flex-col items-center justify-center bg-[#1e2326]/90 hover:bg-[#252b2f] border border-white/10 active:brightness-95 w-32 h-16 transition-all duration-150 shadow-md cursor-pointer group rounded-r-xl">
-            <div className="flex flex-col items-center gap-1.5"><Shuffle className="h-[22px] w-[22px] text-[#38bdf8] transition group-hover:rotate-12" /><span className="text-sm font-sans font-extrabold text-white tracking-wide leading-none select-none">Random</span></div>
-            <div className="absolute bottom-1 inset-x-0 h-[3px] bg-[#38bdf8] rounded-b-xl" />
+
+          {/* Import Button */}
+          <button
+            type="button"
+            onClick={handleTriggerImport}
+            className="py-2.5 px-4 md:px-6 bg-skin-accent hover:bg-skin-accent-hover text-slate-950 font-sans font-black text-xs uppercase tracking-wider rounded-xl flex items-center gap-2 active:scale-95 transition-all outline-none cursor-pointer shadow-lg shadow-skin-accent/20"
+          >
+            <Upload className="h-4 w-4 text-slate-950" />
+            <span>Import</span>
           </button>
         </div>
-      </div>
+
+      </footer>
     </div>
   );
 }

@@ -18,17 +18,16 @@ import type {
   KeyBindings,
   PlayHistoryRecord,
   ReplayFrame,
+  RenderPixelRatio,
   ReplaySource,
   ScoreState,
   UploadEligibility,
   UploadStatus,
 } from '../types';
-import { migrateHistoryRecord } from './replayManager';
+import { migrateHistoryRecord, sanitizeReplayClientInfo } from './replayManager';
 import { sanitizeGameplayMods } from './modifiers';
 import { SUPPORTED_KEY_COUNTS, isSupportedKeyCount, MAX_KEY_COUNT, MIN_KEY_COUNT } from './keyCounts';
 import {
-  BABYLON_PLAYFIELD_WIDTH_MAX,
-  BABYLON_PLAYFIELD_WIDTH_MIN,
   PLAYFIELD_WIDTH_MAX,
   PLAYFIELD_WIDTH_MIN,
   SCROLL_SPEED_MAX,
@@ -91,8 +90,9 @@ function isRecord(value: unknown): value is UnknownRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function getZipUncompressedSize(file: JSZip.JSZipObject): number {
-  return (file as ZipObjectWithData)._data?.uncompressedSize ?? 0;
+function getZipUncompressedSize(file: JSZip.JSZipObject): number | undefined {
+  const size = (file as ZipObjectWithData)._data?.uncompressedSize;
+  return typeof size === 'number' && Number.isFinite(size) && size >= 0 ? size : undefined;
 }
 
 function isReplaySource(value: unknown): value is ReplaySource {
@@ -178,16 +178,18 @@ export function validateZipLimits(zip: JSZip): void {
   
   for (const key of fileKeys) {
     const fileObj = files[key];
-    if (fileObj.dir) continue;
+    if (!fileObj || fileObj.dir) continue;
     
-    // Read uncompressed size from the zip header if available
+    // Header sizes are advisory only: a lying header must not bypass the
+    // streaming budget enforced in extractZipEntry. Unknown sizes are
+    // treated as unknown (skipped here, enforced during streaming).
     const uncompressedSize = getZipUncompressedSize(fileObj);
     
-    if (uncompressedSize > MAX_SINGLE_ENTRY_SIZE_BYTES) {
+    if (uncompressedSize !== undefined && uncompressedSize > MAX_SINGLE_ENTRY_SIZE_BYTES) {
       throw new Error(`Security Exception: File "${key}" exceeds single entry size limit (${(uncompressedSize / (1024 * 1024)).toFixed(1)} MB, limit: ${(MAX_SINGLE_ENTRY_SIZE_BYTES / (1024 * 1024)).toFixed(1)} MB)`);
     }
     
-    totalUncompressedSize += uncompressedSize;
+    totalUncompressedSize += uncompressedSize ?? 0;
   }
   
   const totalLimit = MAX_TOTAL_UNCOMPRESSED_SIZE_BYTES;
@@ -201,7 +203,7 @@ export function validateZipLimits(zip: JSZip): void {
  */
 export function validateZipEntrySize(fileObj: JSZip.JSZipObject, name: string): void {
   const uncompressedSize = getZipUncompressedSize(fileObj);
-  if (uncompressedSize > MAX_SINGLE_ENTRY_SIZE_BYTES) {
+  if (uncompressedSize !== undefined && uncompressedSize > MAX_SINGLE_ENTRY_SIZE_BYTES) {
     throw new Error(`Security Exception: File "${name}" exceeds single entry size limit (${(uncompressedSize / (1024 * 1024)).toFixed(1)} MB, limit: ${(MAX_SINGLE_ENTRY_SIZE_BYTES / (1024 * 1024)).toFixed(1)} MB)`);
   }
 }
@@ -213,14 +215,46 @@ export function validateStringColor(color: unknown, defaultColor: string): strin
   if (typeof color !== 'string') return defaultColor;
   const hexRegex = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
   if (hexRegex.test(color)) return color;
-  
-  const rgbRegex = /^rgba?\((\s*\d+\s*,){2}\s*\d+\s*(,\s*[0-9.]+\s*)?\)$/;
-  if (rgbRegex.test(color)) return color;
+
+  const rgbMatch = color.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([0-9.]+)\s*)?\)$/);
+  if (rgbMatch) {
+    const r = Number(rgbMatch[1]);
+    const g = Number(rgbMatch[2]);
+    const b = Number(rgbMatch[3]);
+    const a = rgbMatch[4] !== undefined ? Number(rgbMatch[4]) : 1;
+    if (
+      Number.isInteger(r) && r >= 0 && r <= 255 &&
+      Number.isInteger(g) && g >= 0 && g <= 255 &&
+      Number.isInteger(b) && b >= 0 && b <= 255 &&
+      Number.isFinite(a) && a >= 0 && a <= 1
+    ) {
+      return color;
+    }
+    return defaultColor;
+  }
 
   const basicColors = ['red', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink', 'white', 'black', 'gray', 'grey', 'cyan', 'magenta', 'transparent'];
   if (basicColors.includes(color.toLowerCase())) return color;
 
   return defaultColor;
+}
+
+function sanitizeRenderPixelRatioSetting(
+  settings: Record<string, unknown>,
+  defaultSettings: GameSettings,
+): RenderPixelRatio {
+  const fallback = Number.isFinite(Number(defaultSettings.renderPixelRatio)) ? Number(defaultSettings.renderPixelRatio) : 1.5;
+  const raw = settings.renderPixelRatio !== undefined ? settings.renderPixelRatio : settings.renderDpr;
+  const num = typeof raw === 'string' ? Number(raw) : (raw as number);
+  if (Number.isFinite(num)) {
+    for (const allowed of [1, 1.5, 2] as const) {
+      if (Math.abs(num - allowed) < 0.001) return allowed;
+    }
+  }
+  // Legacy migration: the removed boolean always rendered at 1x when true.
+  const legacy = (settings as { limitDprToOne?: unknown }).limitDprToOne;
+  if (legacy === true || String(legacy) === 'true') return 1;
+  return ([1, 1.5, 2] as const).includes(fallback as RenderPixelRatio) ? (fallback as RenderPixelRatio) : 1.5;
 }
 
 /**
@@ -244,27 +278,43 @@ export function sanitizeSettings(parsed: unknown, defaultSettings: GameSettings)
     return cleaned || fallback;
   };
 
-  const bindings: KeyBindings = {};
-  const rawBindings = isRecord(settings.bindings) ? settings.bindings : {};
-  for (const k of Object.keys(rawBindings)) {
-      const numKey = Number(k);
-      const rawBinding = rawBindings[k] ?? rawBindings[String(numKey)];
+  const sanitizeDisplayName = (val: unknown, fallback: string, maxLength = 50): string => {
+    if (typeof val !== 'string') return fallback;
+    let cleaned = val.replace(/blob:/gi, '').replace(/javascript:/gi, '');
+    cleaned = cleaned.replace(/[^\p{L}\p{N}_\-\s]/gu, '').trim();
+    if (cleaned.length > maxLength) return cleaned.slice(0, maxLength);
+    return cleaned || fallback;
+  };
+
+  // Settings persisted before the rename use the legacy key names below.
+  // The current name wins when both are present; legacy is only a fallback,
+  // so an old save loads with exactly the values it had before the rename.
+  const readSetting = (currentKey: string, legacyKey: string): unknown =>
+    settings[currentKey] !== undefined ? settings[currentKey] : settings[legacyKey];
+
+  const keyBindings: KeyBindings = {};
+  const rawKeyBindings = readSetting('keyBindings', 'bindings');
+  const rawBindings = isRecord(rawKeyBindings) ? rawKeyBindings : {};
+  for (const rawKeyCount of Object.keys(rawBindings)) {
+      const numKey = Number(rawKeyCount);
+      const rawBinding = rawBindings[rawKeyCount] ?? rawBindings[String(numKey)];
        if (isSupportedKeyCount(numKey) && Array.isArray(rawBinding)) {
-        bindings[numKey] = rawBinding
+        keyBindings[numKey] = rawBinding
           .slice(0, numKey)
-          .map((b: unknown) => {
-            if (typeof b !== 'string') return '';
+          .map((binding: unknown) => {
+            if (typeof binding !== 'string') return '';
              // A literal space is the intentional center-lane binding in odd key modes.
-             const clean = b === ' ' ? b : b.trim();
+             const clean = binding === ' ' ? binding : binding.trim();
             if (clean.length > 10) return clean.slice(0, 10);
             return clean;
           });
     }
   }
 
-  for (const k of SUPPORTED_KEY_COUNTS) {
-    if (!bindings[k] || !Array.isArray(bindings[k]) || bindings[k].length !== k) {
-      bindings[k] = [...defaultSettings.bindings[k]];
+  for (const keyCount of SUPPORTED_KEY_COUNTS) {
+    if (!keyBindings[keyCount] || !Array.isArray(keyBindings[keyCount]) || keyBindings[keyCount].length !== keyCount) {
+      const defaultBindings = defaultSettings.keyBindings[keyCount];
+      keyBindings[keyCount] = defaultBindings ? [...defaultBindings] : [];
     }
   }
 
@@ -272,8 +322,8 @@ export function sanitizeSettings(parsed: unknown, defaultSettings: GameSettings)
 
   const customSkinColors: string[] = [];
   if (Array.isArray(settings.customSkinColors)) {
-    for (const col of settings.customSkinColors) {
-      customSkinColors.push(validateStringColor(col, '#ffffff'));
+    for (const color of settings.customSkinColors) {
+      customSkinColors.push(validateStringColor(color, '#ffffff'));
     }
   } else {
     customSkinColors.push(...(defaultSettings.customSkinColors || []));
@@ -292,61 +342,69 @@ export function sanitizeSettings(parsed: unknown, defaultSettings: GameSettings)
     return result;
   };
 
-  const renderEngine = settings.skinId === 'rhythmmania-3d' || settings.renderEngine === 'babylon' ? 'babylon' : 'canvas';
-  const sizeMin = 0.60;
-  const sizeMax = 1.00;
-  const widthMin = renderEngine === 'babylon' ? BABYLON_PLAYFIELD_WIDTH_MIN : PLAYFIELD_WIDTH_MIN;
-  const widthMax = renderEngine === 'babylon' ? BABYLON_PLAYFIELD_WIDTH_MAX : PLAYFIELD_WIDTH_MAX;
-
   return {
-    scrollSpeed: clamp(settings.scrollSpeed, SCROLL_SPEED_MIN, SCROLL_SPEED_MAX, defaultSettings.scrollSpeed),
-    audioOffset: clamp(settings.audioOffset, -1000, 1000, defaultSettings.audioOffset),
-    visualOffset: clamp(settings.visualOffset, -1000, 1000, defaultSettings.visualOffset),
+    scrollSpeed: Math.round(clamp(settings.scrollSpeed, SCROLL_SPEED_MIN, SCROLL_SPEED_MAX, defaultSettings.scrollSpeed) * 10) / 10,
+    lockScrollSpeedDuringPlay: settings.lockScrollSpeedDuringPlay !== undefined ? Boolean(settings.lockScrollSpeedDuringPlay) : (defaultSettings.lockScrollSpeedDuringPlay ?? true),
+    audioOffsetMs: clamp(readSetting('audioOffsetMs', 'audioOffset'), -1000, 1000, defaultSettings.audioOffsetMs),
+    visualOffsetMs: clamp(readSetting('visualOffsetMs', 'visualOffset'), -1000, 1000, defaultSettings.visualOffsetMs),
     hitsoundVolume: clamp(settings.hitsoundVolume, 0, 1, defaultSettings.hitsoundVolume),
     musicVolume: clamp(settings.musicVolume, 0, 1, defaultSettings.musicVolume),
     previewVolume: clamp(settings.previewVolume, 0, 1, defaultSettings.previewVolume),
+    launchMusicVolume: clamp(settings.launchMusicVolume, 0, 1, defaultSettings.launchMusicVolume),
     masterVolume: clamp(settings.masterVolume, 0, 1, defaultSettings.masterVolume),
-    keyMode: clamp(settings.keyMode, MIN_KEY_COUNT, MAX_KEY_COUNT, defaultSettings.keyMode),
-    bindings: bindings,
-    upsurfaceNoteMode: renderEngine === 'babylon'
-      ? false
-      : Boolean(settings.upsurfaceNoteMode),
-    videoOpacity: 1.0,
-    backgroundDim: clamp(settings.backgroundDim, 0, 1, defaultSettings.backgroundDim),
-    menuBackgroundDim: clamp(settings.menuBackgroundDim, 0, 1, defaultSettings.menuBackgroundDim ?? 0.3),
-    disableVideo: Boolean(settings.disableVideo),
-    videoOffset: clamp(settings.videoOffset, -10000, 10000, defaultSettings.videoOffset || 0),
-    disableParticles: Boolean(settings.disableParticles),
-    disableLaneShake: Boolean(settings.disableLaneShake),
-    limitDprToOne: false,
-    skinId: renderEngine === 'babylon' ? 'rhythmmania-3d' : sanitizeString(settings.skinId, defaultSettings.skinId || 'custom'),
+    defaultKeyCount: clamp(readSetting('defaultKeyCount', 'keyMode'), MIN_KEY_COUNT, MAX_KEY_COUNT, defaultSettings.defaultKeyCount),
+    keyBindings: keyBindings,
+    scrollUpwards: Boolean(readSetting('scrollUpwards', 'upsurfaceNoteMode')),
+    backgroundVideoOpacity: 1.0,
+    gameplayBackgroundDim: clamp(readSetting('gameplayBackgroundDim', 'backgroundDim'), 0, 1, defaultSettings.gameplayBackgroundDim),
+    songSelectBackgroundDim: clamp(settings.songSelectBackgroundDim, 0, 1, defaultSettings.songSelectBackgroundDim ?? 0),
+    backgroundVideoDisabled: Boolean(readSetting('backgroundVideoDisabled', 'disableVideo')),
+    backgroundVideoOffsetMs: clamp(readSetting('backgroundVideoOffsetMs', 'videoOffset'), -10000, 10000, defaultSettings.backgroundVideoOffsetMs || 0),
+    renderPixelRatio: sanitizeRenderPixelRatioSetting(settings, defaultSettings),
+    skinId: (() => {
+      const rawSkinId = typeof settings.skinId === 'string' ? settings.skinId : '';
+      const oskMatch = rawSkinId.match(/^osk:([a-zA-Z0-9_-]{1,280})$/);
+      if (oskMatch) return 'osk:' + oskMatch[1];
+      const cleaned = sanitizeString(settings.skinId, defaultSettings.skinId || 'argon');
+      return cleaned === 'rhythmmania-3d' ? (defaultSettings.skinId || 'argon') : cleaned;
+    })(),
     customSkinColors: customSkinColors,
     customSkinName: settings.customSkinName ? sanitizeString(settings.customSkinName, 'custom', 30) : undefined,
-    squareRenderStyle: settings.squareRenderStyle === 'rhythmplus-dynamic'
-      ? 'rhythmplus-dynamic'
-      : settings.squareRenderStyle === 'rhythmplus' ? 'rhythmplus' : 'rhythmmania',
-    receptorColorsByKeyCount: sanitizeLanePalettes(settings.receptorColorsByKeyCount, defaultSettings.receptorColorsByKeyCount),
-    noteOpacity: clamp(settings.noteOpacity, 0, 1, defaultSettings.noteOpacity || 1.0),
-    receptorOpacity: clamp(settings.receptorOpacity, 0, 1, defaultSettings.receptorOpacity || 1.0),
+    barSkinStyle: (() => { const style = readSetting('barSkinStyle', 'squareRenderStyle'); return style === 'rhythmplus-dynamic'
+      ? 'rhythmplus-dynamic' as const
+      : style === 'rhythmplus'
+        ? 'rhythmplus' as const
+        : style === 'triangles' ? 'triangles' as const : undefined; })(),
+    laneColorsByKeyCount: sanitizeLanePalettes(readSetting('laneColorsByKeyCount', 'receptorColorsByKeyCount'), defaultSettings.laneColorsByKeyCount),
     judgementOpacity: clamp(settings.judgementOpacity, 0, 1, defaultSettings.judgementOpacity || 1.0),
-    judgementSize: clamp(settings.judgementSize, 0.5, 2, defaultSettings.judgementSize || 1.0),
+    judgementSize: clamp(settings.judgementSize, 0.1, 1.0, defaultSettings.judgementSize || 0.5),
     judgementPositionY: clamp(settings.judgementPositionY, 20, 85, defaultSettings.judgementPositionY || 50),
+    comboPositionY: clamp(settings.comboPositionY, 5, 85, defaultSettings.comboPositionY || 30),
     laneSeparatorOpacity: clamp(settings.laneSeparatorOpacity, 0, 1, defaultSettings.laneSeparatorOpacity || 0.30),
-    circleSize: clamp(settings.circleSize, sizeMin, sizeMax, defaultSettings.circleSize || 1.0),
-    noteSizeMultiplier: clamp(settings.noteSizeMultiplier, sizeMin, sizeMax, defaultSettings.noteSizeMultiplier || 1.0),
-    receptorSizeMultiplier: clamp(settings.receptorSizeMultiplier, sizeMin, sizeMax, defaultSettings.receptorSizeMultiplier || 1.0),
-    playfieldStyle: settings.playfieldStyle === 'circle' ? 'circle' : 'square',
-     playfieldWidthPercent: clamp(settings.playfieldWidthPercent, widthMin, widthMax, Math.max(widthMin, Math.min(widthMax, defaultSettings.playfieldWidthPercent || 40))),
-    progressBarTop: Boolean(settings.progressBarTop),
+     playfieldWidthPercent: clamp(settings.playfieldWidthPercent, PLAYFIELD_WIDTH_MIN, PLAYFIELD_WIDTH_MAX, Math.max(PLAYFIELD_WIDTH_MIN, Math.min(PLAYFIELD_WIDTH_MAX, defaultSettings.playfieldWidthPercent || 15))),
     selectedMods: selectedMods,
-    bindPause: sanitizeString(settings.bindPause, defaultSettings.bindPause || 'escape', 15),
-    bindRetry: sanitizeString(settings.bindRetry, defaultSettings.bindRetry || 'r', 15),
-    bindSkipIntro: sanitizeString(settings.bindSkipIntro, (defaultSettings as unknown as Record<string, unknown>).bindSkipIntro as string || 'enter', 15),
-     renderEngine,
-     babylonFloor: settings.babylonFloor !== undefined ? Boolean(settings.babylonFloor) : (defaultSettings.babylonFloor ?? true),
-     enableMapSV: settings.enableMapSV !== undefined ? Boolean(settings.enableMapSV) : true,
+    pauseKey: sanitizeString(readSetting('pauseKey', 'bindPause'), defaultSettings.pauseKey || 'escape', 15),
+    retryKey: sanitizeString(readSetting('retryKey', 'bindRetry'), defaultSettings.retryKey || 'r', 15),
+    skipIntroKey: sanitizeString(readSetting('skipIntroKey', 'bindSkipIntro'), defaultSettings.skipIntroKey || 'enter', 15),
+      compensateOutputLatency: settings.compensateOutputLatency !== undefined ? Boolean(settings.compensateOutputLatency) : (defaultSettings.compensateOutputLatency ?? false),
+      applyBeatmapScrollVelocity: readSetting('applyBeatmapScrollVelocity', 'enableMapSV') !== undefined ? Boolean(readSetting('applyBeatmapScrollVelocity', 'enableMapSV')) : true,
+    showMeasureLines: readSetting('showMeasureLines', 'showBarLines') !== undefined ? Boolean(readSetting('showMeasureLines', 'showBarLines')) : (defaultSettings.showMeasureLines ?? true),
     enableSongPreview: settings.enableSongPreview !== undefined ? Boolean(settings.enableSongPreview) : true,
     showFpsCounter: Boolean(settings.showFpsCounter),
+    uncappedMenuMotion: Boolean(settings.uncappedMenuMotion),
+    showPenarDuringPlay: settings.showPenarDuringPlay !== undefined ? Boolean(settings.showPenarDuringPlay) : (defaultSettings.showPenarDuringPlay ?? true),
+    localDisplayName: sanitizeDisplayName(settings.localDisplayName, '', 32),
+    menuCursorEnabled: settings.menuCursorEnabled !== undefined ? Boolean(settings.menuCursorEnabled) : (defaultSettings.menuCursorEnabled ?? true),
+    difficultyAdjust: isRecord(settings.difficultyAdjust)
+      ? {
+          overallDifficulty: settings.difficultyAdjust.overallDifficulty !== undefined
+            ? clamp(settings.difficultyAdjust.overallDifficulty, 0, 10, 8)
+            : undefined,
+          healthDrainRate: (settings.difficultyAdjust.healthDrainRate ?? (settings.difficultyAdjust as Record<string, unknown>).hpDrainRate) !== undefined
+            ? clamp(settings.difficultyAdjust.healthDrainRate ?? (settings.difficultyAdjust as Record<string, unknown>).hpDrainRate, 0, 10, 8)
+            : undefined,
+        }
+      : undefined,
   };
 }
 
@@ -373,48 +431,77 @@ export function sanitizeHistoryRecord(rawRecord: unknown, defaultSettings: GameS
     return cleaned;
   };
 
-  const scoreInput = isRecord(record.scoreState) ? record.scoreState : null;
-  if (!scoreInput) return null;
+  const sanitizeDisplayText = (val: unknown, maxLength = 100): string => {
+    if (typeof val !== 'string') return '';
+    let cleaned = val.replace(/blob:/gi, '').replace(/javascript:/gi, '');
+    cleaned = cleaned.replace(/[^\p{L}\p{N}_\-\s.#:()]/gu, '').trim();
+    if (cleaned.length > maxLength) return cleaned.slice(0, maxLength);
+    return cleaned;
+  };
 
-  const scoreState: ScoreState = {
-    score: clamp(scoreInput.score, 0, 1000000000, 0),
-    combo: clamp(scoreInput.combo, 0, 100000, 0),
-    maxCombo: clamp(scoreInput.maxCombo, 0, 100000, 0),
-    hp: clamp(scoreInput.hp, 0, 100, 0),
-    perfectCount: clamp(scoreInput.perfectCount, 0, 100000, 0),
-    marvelousCount: clamp(scoreInput.marvelousCount, 0, 100000, 0),
-    greatCount: clamp(scoreInput.greatCount, 0, 100000, 0),
-    goodCount: clamp(scoreInput.goodCount, 0, 100000, 0),
-    badCount: clamp(scoreInput.badCount, 0, 100000, 0),
-    missCount: clamp(scoreInput.missCount, 0, 100000, 0),
-    accuracy: clamp(scoreInput.accuracy, 0, 100, 0),
-    completed: Boolean(scoreInput.completed),
-    failed: Boolean(scoreInput.failed),
-    recordId: sanitizeString(scoreInput.recordId, 50),
-    unstableRate: null,
-    hitErrorSampleCount: clamp(scoreInput.hitErrorSampleCount, 0, 100000, 0),
+  const scoreInput: UnknownRecord | null = isRecord(record.scoreState) ? record.scoreState : null;
+  const legacyTopLevel = (name: string): unknown => (record as UnknownRecord)[name];
+  // Legacy records predating scoreState must survive load: synthesize a minimal
+  // scoreState from top-level score/accuracy/maxCombo instead of dropping the
+  // whole play (which the App load effect would then persist as a deletion).
+  const effectiveScoreInput: UnknownRecord = scoreInput ?? {
+    score: legacyTopLevel('score'),
+    combo: legacyTopLevel('maxCombo'),
+    maxCombo: legacyTopLevel('maxCombo'),
+    health: 0,
+    greatCount: 0,
+    perfectCount: 0,
+    goodCount: 0,
+    okCount: 0,
+    mehCount: 0,
+    missCount: 0,
+    accuracy: legacyTopLevel('accuracy'),
+    completed: !Boolean((record as UnknownRecord).failed ?? (record as UnknownRecord).isFailed),
+    failed: Boolean((record as UnknownRecord).failed ?? (record as UnknownRecord).isFailed),
+    recordId: (record as UnknownRecord).id,
+    hitErrorSampleCount: 0,
     columnJudgements: [],
   };
 
-  if (typeof scoreInput.unstableRate === 'number' && Number.isFinite(scoreInput.unstableRate) && scoreInput.unstableRate >= 0) {
-    scoreState.unstableRate = clamp(scoreInput.unstableRate, 0, 10000, 0);
+  const scoreState: ScoreState = {
+    score: clamp(effectiveScoreInput.score, 0, 1000000000, 0),
+    combo: clamp(effectiveScoreInput.combo, 0, 100000, 0),
+    maxCombo: clamp(effectiveScoreInput.maxCombo, 0, 100000, 0),
+    health: clamp(effectiveScoreInput.health !== undefined ? effectiveScoreInput.health : effectiveScoreInput.hp, 0, 100, 0),
+    greatCount: clamp(typeof effectiveScoreInput.marvelousCount === 'number' ? effectiveScoreInput.perfectCount : effectiveScoreInput.greatCount, 0, 100000, 0),
+    perfectCount: clamp(typeof effectiveScoreInput.marvelousCount === 'number' ? effectiveScoreInput.marvelousCount : effectiveScoreInput.perfectCount, 0, 100000, 0),
+    goodCount: clamp(typeof effectiveScoreInput.marvelousCount === 'number' ? effectiveScoreInput.greatCount : effectiveScoreInput.goodCount, 0, 100000, 0),
+    okCount: clamp(typeof effectiveScoreInput.marvelousCount === 'number' ? effectiveScoreInput.goodCount : effectiveScoreInput.okCount, 0, 100000, 0),
+    mehCount: clamp(typeof effectiveScoreInput.marvelousCount === 'number' ? effectiveScoreInput.badCount : effectiveScoreInput.mehCount, 0, 100000, 0),
+    missCount: clamp(effectiveScoreInput.missCount, 0, 100000, 0),
+    accuracy: clamp(effectiveScoreInput.accuracy, 0, 100, 0),
+    completed: Boolean(effectiveScoreInput.completed),
+    failed: Boolean(effectiveScoreInput.failed),
+    recordId: sanitizeString(effectiveScoreInput.recordId, 50),
+    unstableRate: null,
+    hitErrorSampleCount: clamp(effectiveScoreInput.hitErrorSampleCount, 0, 100000, 0),
+    columnJudgements: [],
+  };
+
+  if (typeof effectiveScoreInput.unstableRate === 'number' && Number.isFinite(effectiveScoreInput.unstableRate) && effectiveScoreInput.unstableRate >= 0) {
+    scoreState.unstableRate = clamp(effectiveScoreInput.unstableRate, 0, 10000, 0);
   }
 
   const rawKeyCount = Number(record.keyCount);
   const keyCount = isSupportedKeyCount(rawKeyCount) ? rawKeyCount : 4;
   const columnJudgements: ColumnJudgementCounts[] = [];
-  if (Array.isArray(scoreInput.columnJudgements)) {
-    for (const item of scoreInput.columnJudgements) {
+  if (Array.isArray(effectiveScoreInput.columnJudgements)) {
+    for (const item of effectiveScoreInput.columnJudgements) {
       if (isRecord(item)) {
         const colIndex = clamp(item.column, 0, keyCount - 1, -1);
         if (colIndex >= 0) {
           columnJudgements.push({
               column: colIndex,
-              marvelousCount: clamp(item.marvelousCount, 0, 100000, 0),
-              perfectCount: clamp(item.perfectCount, 0, 100000, 0),
-              greatCount: clamp(item.greatCount, 0, 100000, 0),
-              goodCount: clamp(item.goodCount, 0, 100000, 0),
-              badCount: clamp(item.badCount, 0, 100000, 0),
+              perfectCount: clamp(typeof item.marvelousCount === 'number' ? item.marvelousCount : item.perfectCount, 0, 100000, 0),
+              greatCount: clamp(typeof item.marvelousCount === 'number' ? item.perfectCount : item.greatCount, 0, 100000, 0),
+              goodCount: clamp(typeof item.marvelousCount === 'number' ? item.greatCount : item.goodCount, 0, 100000, 0),
+              okCount: clamp(typeof item.marvelousCount === 'number' ? item.goodCount : item.okCount, 0, 100000, 0),
+              mehCount: clamp(typeof item.marvelousCount === 'number' ? item.badCount : item.mehCount, 0, 100000, 0),
               missCount: clamp(item.missCount, 0, 100000, 0),
           });
         }
@@ -423,43 +510,79 @@ export function sanitizeHistoryRecord(rawRecord: unknown, defaultSettings: GameS
   }
   scoreState.columnJudgements = columnJudgements;
 
-  if (scoreInput.isAutoplay !== undefined) {
-    scoreState.isAutoplay = Boolean(scoreInput.isAutoplay);
+  if (Array.isArray(effectiveScoreInput.progressionSamples)) {
+    const progressionSamples: ScoreState['progressionSamples'] = [];
+    for (const item of effectiveScoreInput.progressionSamples) {
+      if (!isRecord(item)) continue;
+      const timeMs = Number(item.timeMs);
+      const score = Number(item.score);
+      const combo = Number(item.combo);
+      const accuracy = Number(item.accuracy);
+      if (!Number.isFinite(timeMs) || !Number.isFinite(score) || !Number.isFinite(combo) || !Number.isFinite(accuracy)) continue;
+      progressionSamples.push({
+        timeMs: clamp(timeMs, 0, 10000000, 0),
+        score: clamp(score, 0, 1000000000, 0),
+        combo: clamp(combo, 0, 100000, 0),
+        accuracy: clamp(accuracy, 0, 100, 0),
+      });
+      if (progressionSamples.length >= 4000) break;
+    }
+    progressionSamples.sort((a, b) => a.timeMs - b.timeMs);
+    if (progressionSamples.length > 0) scoreState.progressionSamples = progressionSamples;
+  }
+
+  if (effectiveScoreInput.isAutoplay !== undefined) {
+    scoreState.isAutoplay = Boolean(effectiveScoreInput.isAutoplay);
+  }
+
+  if (isRecord(effectiveScoreInput.penar)) {
+    const rawPenar = effectiveScoreInput.penar;
+    scoreState.penar = {
+      total: typeof rawPenar.total === 'number' && Number.isFinite(rawPenar.total) ? clamp(rawPenar.total, 0, 100000, 0) : null,
+      version: sanitizeString(rawPenar.version, 50) || 'penar-stub-0',
+      starRating: typeof rawPenar.starRating === 'number' && Number.isFinite(rawPenar.starRating) ? clamp(rawPenar.starRating, 0, 50, 0) : null,
+      accuracy: clamp(rawPenar.accuracy, 0, 100, 0),
+      maxCombo: clamp(rawPenar.maxCombo, 0, 100000, 0),
+      missCount: clamp(rawPenar.missCount, 0, 100000, 0),
+      mods: Array.isArray(rawPenar.mods)
+        ? rawPenar.mods.filter((m): m is string => typeof m === 'string').map(m => sanitizeString(m, 10)).slice(0, 20)
+        : [],
+    };
+  } else if (effectiveScoreInput.penar === null) {
+    scoreState.penar = null;
   }
 
   const replayFrames: ReplayFrame[] = [];
   if (Array.isArray(record.replayFrames)) {
-    if (record.replayFrames.length > MAX_REPLAY_FRAMES) {
-      if (!importMode) return null;
-    }
+    // Never drop a whole play because of frame payload issues: truncate
+    // oversized payloads and skip malformed frames so the score survives.
+    // A record with zero usable frames is still a valid score entry (watch
+    // affordances already gate on `replayFrames.length > 0`).
     const framesByTime = new Map<number, ReplayFrame>();
-    const sourceFrames = importMode
-      ? record.replayFrames.slice(0, MAX_REPLAY_FRAMES)
-      : record.replayFrames;
+    const sourceFrames = record.replayFrames.slice(0, MAX_REPLAY_FRAMES);
     for (const frame of sourceFrames) {
       if (!isRecord(frame) || !Array.isArray(frame.keysPressed)) {
-        if (importMode) continue;
-        return null;
+        continue;
       }
       const rawKeys = frame.keysPressed;
-      if (!importMode && (rawKeys.length !== keyCount || !rawKeys.every((key): key is boolean => typeof key === 'boolean'))) {
-        return null;
+      if (rawKeys.length !== keyCount || !rawKeys.every((key): key is boolean => typeof key === 'boolean')) {
+        continue;
       }
       const keysPressed = Array.from({ length: keyCount }, (_, index) => rawKeys[index] === true);
-      const time = Number(frame.time);
-      if (!Number.isFinite(time) || time < 0 || time > 10000000) {
-        if (importMode) continue;
-        return null;
+      const timeMs = Number(frame.timeMs !== undefined ? frame.timeMs : frame.time);
+      if (!Number.isFinite(timeMs) || timeMs < 0 || timeMs > 10000000) {
+        continue;
       }
-      framesByTime.set(time, { time, keysPressed });
+      framesByTime.set(timeMs, { timeMs, keysPressed });
     }
-    const sortedTimes = Array.from(framesByTime.keys()).sort((a, b) => a - b);
-    for (const time of sortedTimes) {
-      const frame = framesByTime.get(time);
+    const sortedTimesMs = Array.from(framesByTime.keys()).sort((a, b) => a - b);
+    for (const timeMs of sortedTimesMs) {
+      const frame = framesByTime.get(timeMs);
       if (frame) replayFrames.push(frame);
     }
-  } else if (record.replayFrames != null && !importMode) {
-    return null;
+  } else if (record.replayFrames != null) {
+    // Corrupted non-array payload: coerce to unscored-frames rather than
+    // deleting the whole play.
   }
 
   const recordedSettings = record.recordedSettings
@@ -468,12 +591,12 @@ export function sanitizeHistoryRecord(rawRecord: unknown, defaultSettings: GameS
 
   const mods = sanitizeGameplayMods(record.mods);
   const isNoFail = mods.some(mod => mod.toUpperCase() === 'NF');
-  if ((Boolean(record.isFailed) || scoreState.failed) && !isNoFail && !importMode) {
+  if ((Boolean(record.failed ?? record.isFailed) || scoreState.failed) && !isNoFail && !importMode) {
     return null;
   }
   if (isNoFail) {
     scoreState.failed = false;
-  } else if (importMode && (Boolean(record.isFailed) || scoreState.failed)) {
+  } else if (importMode && (Boolean(record.failed ?? record.isFailed) || scoreState.failed)) {
     scoreState.failed = true;
   }
 
@@ -481,14 +604,14 @@ export function sanitizeHistoryRecord(rawRecord: unknown, defaultSettings: GameS
     id: sanitizeString(record.id, 50),
     timestamp: clamp(record.timestamp, 0, 2000000000000, Date.now()),
     beatmapId: sanitizeString(record.beatmapId, 100),
-    beatmapTitle: sanitizeString(record.beatmapTitle, 100),
-    beatmapArtist: sanitizeString(record.beatmapArtist, 100),
+    beatmapTitle: sanitizeDisplayText(record.beatmapTitle, 100),
+    beatmapArtist: sanitizeDisplayText(record.beatmapArtist, 100),
     keyCount,
     score: clamp(record.score, 0, 1000000000, 0),
     accuracy: clamp(record.accuracy, 0, 100, 0),
     maxCombo: clamp(record.maxCombo, 0, 100000, 0),
     grade: sanitizeString(record.grade, 5),
-    isFailed: isNoFail ? false : Boolean(record.isFailed),
+    failed: isNoFail ? false : Boolean(record.failed ?? record.isFailed),
     scoreState,
     replayFrames,
     recordedSettings,
@@ -496,29 +619,37 @@ export function sanitizeHistoryRecord(rawRecord: unknown, defaultSettings: GameS
     // Preserve existing v2/v3 fields if already populated
     schemaVersion: typeof record.schemaVersion === 'number' ? record.schemaVersion : undefined,
     replaySource: isReplaySource(record.replaySource) ? record.replaySource : undefined,
-    catalogSetId: typeof record.catalogSetId === 'string' || record.catalogSetId === null
-      ? record.catalogSetId
-      : (typeof (record as UnknownRecord).sourceSetId === 'number' && Number.isFinite((record as UnknownRecord).sourceSetId as number)
-        ? `osuapi_${(record as UnknownRecord).sourceSetId}`
-        : undefined),
-    catalogMapId: typeof record.catalogMapId === 'string' || record.catalogMapId === null ? record.catalogMapId : undefined,
-    chartRevisionId: typeof record.chartRevisionId === 'string' || record.chartRevisionId === null ? record.chartRevisionId : undefined,
-    checksum: typeof record.checksum === 'string' ? record.checksum.slice(0, 128) : undefined,
+    catalogSetId: typeof record.catalogSetId === 'string'
+      ? sanitizeString(record.catalogSetId, 128) || undefined
+      : record.catalogSetId === null
+        ? null
+        : (typeof (record as UnknownRecord).sourceSetId === 'number' && Number.isFinite((record as UnknownRecord).sourceSetId as number)
+          ? `osuapi_${(record as UnknownRecord).sourceSetId}`
+          : undefined),
+    catalogMapId: typeof record.catalogMapId === 'string'
+      ? sanitizeString(record.catalogMapId, 128) || undefined
+      : record.catalogMapId === null ? null : undefined,
+    chartRevisionId: typeof record.chartRevisionId === 'string'
+      ? sanitizeString(record.chartRevisionId, 256) || undefined
+      : record.chartRevisionId === null ? null : undefined,
+    checksum: typeof record.checksum === 'string' && /^[a-f0-9]{32}$|^[a-f0-9]{64}$/i.test(record.checksum.trim())
+      ? record.checksum.trim().slice(0, 128)
+      : undefined,
     checksumAlgorithm: record.checksumAlgorithm === 'md5' || record.checksumAlgorithm === 'sha256' ? record.checksumAlgorithm : undefined,
-    beatmapHash: typeof record.beatmapHash === 'string' ? record.beatmapHash : undefined,
+    beatmapHash: typeof record.beatmapHash === 'string' ? sanitizeString(record.beatmapHash, 128) || undefined : undefined,
     uploadEligibility: isUploadEligibility(record.uploadEligibility) ? record.uploadEligibility : undefined,
     uploadStatus: isUploadStatus(record.uploadStatus) ? record.uploadStatus : undefined,
     isServerCatalogMap: typeof record.isServerCatalogMap === 'boolean' ? record.isServerCatalogMap : undefined,
-    holdRulesVersion: record.holdRulesVersion === 1 || record.holdRulesVersion === 2 ? record.holdRulesVersion : undefined,
+    holdRulesVersion: record.holdRulesVersion === 1 || record.holdRulesVersion === 2 || record.holdRulesVersion === 3 ? record.holdRulesVersion : undefined,
     holdTickIntervalMs: typeof record.holdTickIntervalMs === 'number' && Number.isInteger(record.holdTickIntervalMs) &&
       record.holdTickIntervalMs >= 10 && record.holdTickIntervalMs <= 100
       ? record.holdTickIntervalMs
       : undefined,
     sourceSetId: typeof (record as UnknownRecord).sourceSetId === 'number' && Number.isFinite((record as UnknownRecord).sourceSetId as number) ? (record as UnknownRecord).sourceSetId as number : null,
     sourceChartId: typeof (record as UnknownRecord).sourceChartId === 'number' && Number.isFinite((record as UnknownRecord).sourceChartId as number) ? (record as UnknownRecord).sourceChartId as number : null,
-    beatmapDifficulty: typeof (record as UnknownRecord).beatmapDifficulty === 'string' ? String((record as UnknownRecord).beatmapDifficulty).slice(0, 100) : undefined,
-    playedBy: typeof (record as UnknownRecord).playedBy === 'string' ? String((record as UnknownRecord).playedBy).slice(0, 80) : null,
-    clientInfo: isRecord((record as UnknownRecord).clientInfo) ? (record as UnknownRecord).clientInfo as unknown as PlayHistoryRecord['clientInfo'] : null,
+    beatmapDifficulty: typeof (record as UnknownRecord).beatmapDifficulty === 'string' ? sanitizeDisplayText(String((record as UnknownRecord).beatmapDifficulty), 100) || undefined : undefined,
+    playedBy: typeof (record as UnknownRecord).playedBy === 'string' ? sanitizeDisplayText(String((record as UnknownRecord).playedBy), 80) || null : null,
+    clientInfo: sanitizeReplayClientInfo((record as UnknownRecord).clientInfo),
   };
 
   baseCleaned.scoreState.recordId ||= baseCleaned.id;
@@ -527,11 +658,33 @@ export function sanitizeHistoryRecord(rawRecord: unknown, defaultSettings: GameS
 }
 
 /**
+ * Checks if a URL is a trusted osu! catalog cover served by the official CDN.
+ * Only exact-host https://assets.ppy.sh/beatmaps/... URLs are trusted. This
+ * allowlist is intentionally narrow: catalog covers are remote images (not
+ * executable import media), and the same origin is already used for <img>
+ * covers across Song Select, history, and the online catalog.
+ */
+export function isTrustedCatalogCoverUrl(url: string): boolean {
+  if (typeof url !== 'string') return false;
+  const value = url.trim();
+  if (!value || value.length > MAX_MEDIA_URL_LENGTH) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:'
+      && parsed.hostname === 'assets.ppy.sh'
+      && parsed.pathname.startsWith('/beatmaps/');
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Sanitizes a URL for safe use inside CSS url("...") context.
  * Rejects quotes and parentheses (CSS breakouts). Whitespace in paths is percent-encoded.
- * Also enforces the isSafeAssetUrl check to only allow blob: or same-origin paths.
+ * Allows blob:/same-origin paths via isSafeAssetUrl plus trusted osu! catalog
+ * covers via isTrustedCatalogCoverUrl (official assets.ppy.sh CDN only).
  */
-export function sanitizeCssUrl(url: string, fallback = '/backgrounds/Ferineon.webp'): string {
+export function sanitizeCssUrl(url: string, fallback = ''): string {
   if (!url || typeof url !== 'string') return fallback;
 
   if (url.includes('"') || url.includes("'") || url.includes('(') || url.includes(')') || url.includes('\\')) {
@@ -568,7 +721,11 @@ export function sanitizeCssUrl(url: string, fallback = '/backgrounds/Ferineon.we
     return fallback;
   }
 
-  if (!isSafeAssetUrl(url) && !isSafeAssetUrl(safe)) {
+  // Retired menu pictures under /backgrounds/ no longer exist; never request them again.
+  if (safe.startsWith('/backgrounds/')) return fallback;
+
+  if (!isSafeAssetUrl(url) && !isSafeAssetUrl(safe)
+    && !isTrustedCatalogCoverUrl(url) && !isTrustedCatalogCoverUrl(safe)) {
     console.warn('Security Exception: Unsafe URL blocked in CSS context:', url);
     return fallback;
   }

@@ -10,7 +10,8 @@
  * from: https://github.com/yumo-ymspace/RhythmMania
  */
 
-import { Beatmap, HitObject, HitSample, NoteType, TimingControlPoint } from '../types';
+import { type Beatmap, type HitObject, type HitSample, type NoteType, type TimingControlPoint } from '../types';
+import { calculateMostCommonBeatLength } from '../render/scrollVelocity';
 import { MAX_BEATMAP_NOTES, MAX_BEATMAP_TIMING_POINTS, MAX_OSU_TEXT_BYTES } from './securityLimits';
 import { parseHoldTailTime } from './holdTiming';
 import { isSupportedKeyCount, MAX_KEY_COUNT, MIN_KEY_COUNT } from './keyCounts';
@@ -43,27 +44,45 @@ export function parseMediaPaths(beatmapFileContent: string): ParsedMediaPaths {
     const trimmed = line.trim();
 
     if (trimmed.toLowerCase().startsWith('audiofilename:')) {
-      audioFilename = trimmed.substring(trimmed.indexOf(':') + 1).replace(/["']/g, '').trim();
+      audioFilename = sanitizeMediaFilename(trimmed.substring(trimmed.indexOf(':') + 1).replace(/["']/g, '').trim());
     }
 
     const videoMatch = trimmed.match(videoRegex);
     if (videoMatch && videoMatch[2]) {
       const parsedStart = Number(videoMatch[1]);
       videoStartTime = Number.isFinite(parsedStart) ? parsedStart : 0;
-      videoFilename = videoMatch[2].replace(/['"]/g, '').trim();
+      videoFilename = sanitizeMediaFilename(videoMatch[2].replace(/['"]/g, '').trim());
     }
 
     const bgMatch = trimmed.match(bgRegex);
     if (bgMatch && bgMatch[1]) {
       let rawBg = bgMatch[1];
       if (rawBg.includes(',')) {
-        rawBg = rawBg.split(',')[0];
+        rawBg = rawBg.split(',')[0] ?? '';
       }
-      bgFilename = rawBg.replace(/['"]/g, '').trim();
+      bgFilename = sanitizeMediaFilename(rawBg.replace(/['"]/g, '').trim());
     }
   }
 
   return { audioFilename, videoFilename, bgFilename, videoStartTime };
+}
+
+function sanitizeMediaFilename(raw: string): string {
+  if (!raw) return '';
+  const cleaned = raw.slice(0, 512).trim();
+  // Reject absolute paths, drive letters, traversals, and controls.
+  // Basename matching downstream means these can never resolve safely.
+  if (
+    !cleaned ||
+    cleaned.includes('..') ||
+    cleaned.startsWith('/') ||
+    cleaned.startsWith('\\') ||
+    /^[a-zA-Z]:/.test(cleaned) ||
+    /[\u0000-\u001f\u007f]/.test(cleaned)
+  ) {
+    return '';
+  }
+  return cleaned;
 }
 
 /**
@@ -84,7 +103,9 @@ export function parseBeatmap(content: string, customId: string): Beatmap {
   let keyCount = 4; // CircleSize stores the mania lane count
   let hasExplicitKeyCount = false;
   let overallDifficulty = 8;
-  let hpDrainRate = 8;
+  let healthDrainRate = 8;
+  let approachRate = 5;
+  let hasExplicitApproachRate = false;
   let previewTime: number | undefined = undefined;
   let sliderMultiplier = 1.4; // Base map multiplier defined in [Difficulty]
   let sourceSetId: number | undefined = undefined;
@@ -97,7 +118,7 @@ export function parseBeatmap(content: string, customId: string): Beatmap {
     typeBit: number;
     extra: string;
     hitSound: number;
-    hitSample?: HitSample;
+    hitSample?: HitSample | undefined;
   }> = [];
 
   let inHitObjects = false;
@@ -111,15 +132,15 @@ export function parseBeatmap(content: string, customId: string): Beatmap {
     const line = rawLine.trim();
     if (!line || line.startsWith('//')) continue;
 
-    // Direct section markers - robust case-insensitive check ignoring inner/outer spacing
+    // Direct section markers - robust case-insensitive check ignoring inner/outer spacing.
+    // Any unrecognized section (e.g. [Editor], [Colours]) must exit the
+    // TimingPoints/HitObjects/Events modes, otherwise lines like
+    // "Combo1 : 45,6,7" would be misparsed as timing points.
     if (line.startsWith('[') && line.endsWith(']')) {
       const headerName = line.substring(1, line.length - 1).trim().toLowerCase().replace(/\s+/g, '');
-      if (headerName === 'general') { inHitObjects = false; inTimingPoints = false; inEvents = false; continue; }
-      if (headerName === 'metadata') { inHitObjects = false; inTimingPoints = false; inEvents = false; continue; }
-      if (headerName === 'difficulty') { inHitObjects = false; inTimingPoints = false; inEvents = false; continue; }
-      if (headerName === 'events') { inHitObjects = false; inTimingPoints = false; inEvents = true; continue; }
-      if (headerName === 'timingpoints') { inHitObjects = false; inTimingPoints = true; inEvents = false; continue; }
-      if (headerName === 'hitobjects') { inHitObjects = true; inTimingPoints = false; inEvents = false; continue; }
+      inHitObjects = headerName === 'hitobjects';
+      inTimingPoints = headerName === 'timingpoints';
+      inEvents = headerName === 'events';
       continue;
     }
 
@@ -172,7 +193,14 @@ export function parseBeatmap(content: string, customId: string): Beatmap {
            case 'hpdrainrate': {
              const parsed = Number(value);
              if (!Number.isFinite(parsed) || parsed < 0 || parsed > 10) throw new Error('Invalid HPDrainRate value.');
-             hpDrainRate = parsed;
+             healthDrainRate = parsed;
+             break;
+           }
+           case 'approachrate': {
+             const parsed = Number(value);
+             if (!Number.isFinite(parsed) || parsed < 0 || parsed > 10) throw new Error('Invalid ApproachRate value.');
+             approachRate = parsed;
+             hasExplicitApproachRate = true;
              break;
            }
             case 'mode':
@@ -227,26 +255,22 @@ export function parseBeatmap(content: string, customId: string): Beatmap {
              }
            if (uninherited && beatLength <= 0) throw new Error('Invalid uninherited timing point.');
 
-          // Inherited points encode scroll velocity as beatLength < 0 → SV = -100/beatLength.
-          // Positive beatLength on an inherited line yields negative SV (reverse/scroll-back).
-          // Uninherited lines always reset scroll speed to 1x (osu!mania EffectControlPoint).
-          let svMultiplier = 1.0;
+          // Scroll speed exactly as lazer's legacy decoder produces it for
+          // mania (ruleset 3): red lines reset to 1x; green lines use
+          // 100/-beatLength clamped to the effect-point range [0.01, 10].
+          // A non-negative inherited beatLength is 1x, never reverse scroll.
+          let scrollVelocityMultiplier = 1.0;
           if (!uninherited) {
-            if (beatLength !== 0 && Number.isFinite(beatLength)) {
-              svMultiplier = -100 / beatLength;
-            }
-             if (!Number.isFinite(svMultiplier)) {
-              svMultiplier = 1.0;
-            } else if (Math.abs(svMultiplier) > 1000) {
-              svMultiplier = Math.sign(svMultiplier) * 1000;
-            }
+            scrollVelocityMultiplier = beatLength < 0 && Number.isFinite(beatLength)
+              ? Math.min(10, Math.max(0.01, 100 / -beatLength))
+              : 1.0;
           }
 
           parsedTimingPoints.push({
             timeMs: time,
             beatLength,
             uninherited,
-            svMultiplier
+            scrollVelocityMultiplier
           });
 
           if (parsedTimingPoints.length > MAX_BEATMAP_TIMING_POINTS) {
@@ -332,7 +356,7 @@ export function parseBeatmap(content: string, customId: string): Beatmap {
       clusteredX.push(rx);
     } else {
       const last = clusteredX[clusteredX.length - 1];
-      if (rx - last > 8) {
+      if (last === undefined || rx - last > 8) {
         clusteredX.push(rx);
       }
     }
@@ -343,19 +367,17 @@ export function parseBeatmap(content: string, customId: string): Beatmap {
   const detectedKeyCount = clusteredX.length;
   let finalKeyCount = keyCount;
 
-  // Prefer the detected count of unique columns when it is between 2 and 9
-  // and the parsed/default value falls back to 4.
-  if ((!hasExplicitKeyCount && detectedKeyCount > MAX_KEY_COUNT) || keyCount > MAX_KEY_COUNT || (keyCount >= MIN_KEY_COUNT && !Number.isInteger(keyCount))) {
-    throw new Error('Unsupported beatmap key count. RhythmMania supports 2K through 9K.');
-  }
-  if (detectedKeyCount >= MIN_KEY_COUNT && detectedKeyCount <= MAX_KEY_COUNT) {
-    if (finalKeyCount === 4 || detectedKeyCount > finalKeyCount || finalKeyCount > MAX_KEY_COUNT) {
+  if (!hasExplicitKeyCount) {
+    if (detectedKeyCount > MAX_KEY_COUNT) {
+      throw new Error('Unsupported beatmap key count. RhythmMania supports 1K through 10K.');
+    }
+    if (detectedKeyCount >= MIN_KEY_COUNT && detectedKeyCount <= MAX_KEY_COUNT) {
       finalKeyCount = detectedKeyCount;
     }
   }
 
   if (!isSupportedKeyCount(finalKeyCount)) {
-    throw new Error('Unsupported beatmap key count. RhythmMania supports 2K through 9K.');
+    throw new Error('Unsupported beatmap key count. RhythmMania supports 1K through 10K.');
   }
 
   const notes: HitObject[] = [];
@@ -422,9 +444,11 @@ export function parseBeatmap(content: string, customId: string): Beatmap {
 
   const media = parseMediaPaths(content);
 
-  // Calculate duration-weighted dominant BPM
+  // Calculate duration-weighted dominant BPM (display only)
   const bpm = calculateDominantBpm(tempoTimingPoints, songDurationMs);
-  const baseBeatLength = bpm > 0 ? (60000 / bpm) : (tempoTimingPoints[0]?.beatLength || 500);
+  // Scroll base: lazer's most common beat length (unrounded), tailed at the
+  // last object — never the rounded display BPM.
+  const baseBeatLength = calculateMostCommonBeatLength(parsedTimingPoints, maxTimeMs);
 
   return {
     id: customId,
@@ -436,8 +460,9 @@ export function parseBeatmap(content: string, customId: string): Beatmap {
     keyCount: finalKeyCount,
     duration,
     notes,
-    hpDrainRate,
+    healthDrainRate,
     overallDifficulty,
+    approachRate: hasExplicitApproachRate ? approachRate : overallDifficulty,
     videoStartTime: media.videoStartTime,
     previewTime,
     mode,
@@ -458,7 +483,9 @@ export function calculateDominantBpm(timingPoints: Array<{ time: number; beatLen
   if (timingPoints.length === 0) return 120; // Default fallback
   if (!Number.isFinite(songDurationMs) || songDurationMs < 0) return 120;
   if (timingPoints.length === 1) {
-    const bpm = 60000 / timingPoints[0].beatLength;
+    const onlyPoint = timingPoints[0];
+    if (!onlyPoint) return 120;
+    const bpm = 60000 / onlyPoint.beatLength;
     return Number.isFinite(bpm) && bpm > 0 ? Math.round(bpm) : 120;
   }
 
@@ -466,7 +493,9 @@ export function calculateDominantBpm(timingPoints: Array<{ time: number; beatLen
 
   for (let i = 0; i < timingPoints.length; i++) {
     const current = timingPoints[i];
-    const nextTime = (i + 1 < timingPoints.length) ? timingPoints[i + 1].time : Math.max(songDurationMs, current.time + 1000);
+    if (!current) continue;
+    const nextPoint = timingPoints[i + 1];
+    const nextTime = nextPoint ? nextPoint.time : Math.max(songDurationMs, current.time + 1000);
     const duration = nextTime - current.time;
     const rawBpm = 60000 / current.beatLength;
     const bpm = Number.isFinite(rawBpm) ? Math.round(rawBpm) : 0;
@@ -477,7 +506,9 @@ export function calculateDominantBpm(timingPoints: Array<{ time: number; beatLen
   }
 
   if (bpmDurations.size === 0) {
-    const fallback = 60000 / timingPoints[0].beatLength;
+    const firstPoint = timingPoints[0];
+    if (!firstPoint) return 120;
+    const fallback = 60000 / firstPoint.beatLength;
     return Number.isFinite(fallback) && fallback > 0 ? Math.round(fallback) : 120;
   }
 
@@ -497,7 +528,7 @@ export function calculateDominantBpm(timingPoints: Array<{ time: number; beatLen
  * and dynamic note deduplication.
  */
 export function convertBeatmapKeyCount(beatmap: Beatmap, targetKeyCount: number): Beatmap {
-  if (!isSupportedKeyCount(targetKeyCount)) throw new Error('Unsupported conversion target. RhythmMania supports 2K through 9K.');
+  if (!isSupportedKeyCount(targetKeyCount)) throw new Error('Unsupported conversion target. RhythmMania supports 1K through 10K.');
   if (beatmap.keyCount === targetKeyCount) return beatmap;
 
   const originalKeyCount = beatmap.keyCount;

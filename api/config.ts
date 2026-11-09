@@ -25,11 +25,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     success: true,
     data: {
       appName: metadata.name || 'RhythmMania',
-      version: metadata.version || '0.7.6',
+      version: metadata.version,
       supportedModes: [3],
       features: {
-        leaderboards: true,
-        replays: true,
+        accounts: false,
+        leaderboards: 'local',
+        replays: 'local',
         catalogSync: true,
         customBeatmaps: true,
       },

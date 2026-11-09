@@ -29,7 +29,11 @@ type ZipObjectWithStream = JSZip.JSZipObject & {
 };
 
 export class RobustZipResolver {
-  constructor(private zip: JSZip) {}
+  private readonly zip: JSZip;
+
+  constructor(zip: JSZip) {
+    this.zip = zip;
+  }
 
   public findFile(targetPath: string): JSZip.JSZipObject | null {
     if (!targetPath) return null;
@@ -38,24 +42,27 @@ export class RobustZipResolver {
 
     // Exact match trial
     for (const filePath of Object.keys(files)) {
-      if (files[filePath].dir) continue;
+      const file = files[filePath];
+      if (!file || file.dir) continue;
       const normalized = filePath.replace(/\\/g, '/').toLowerCase();
-      if (normalized === cleanTarget) return files[filePath];
+      if (normalized === cleanTarget) return file;
     }
 
     // Relative match endsWith trial
     for (const filePath of Object.keys(files)) {
-      if (files[filePath].dir) continue;
+      const file = files[filePath];
+      if (!file || file.dir) continue;
       const normalized = filePath.replace(/\\/g, '/').toLowerCase();
-      if (normalized.endsWith('/' + cleanTarget)) return files[filePath];
+      if (normalized.endsWith('/' + cleanTarget)) return file;
     }
 
     // Suffix/Filename only fallback trial
     const baseName = cleanTarget.split('/').pop() || '';
     for (const filePath of Object.keys(files)) {
-      if (files[filePath].dir) continue;
+      const file = files[filePath];
+      if (!file || file.dir) continue;
       const name = filePath.split('/').pop() || '';
-      if (name.toLowerCase() === baseName) return files[filePath];
+      if (name.toLowerCase() === baseName) return file;
     }
 
     return null;
@@ -66,14 +73,15 @@ export class RobustZipResolver {
     const candidates: { file: JSZip.JSZipObject; filepath: string }[] = [];
 
     for (const filePath of Object.keys(files)) {
-      if (files[filePath].dir) continue;
+      const file = files[filePath];
+      if (!file || file.dir) continue;
       if (extensions.some(ext => filePath.toLowerCase().endsWith(ext))) {
-        candidates.push({ file: files[filePath], filepath: filePath });
+        candidates.push({ file, filepath: filePath });
       }
     }
 
     if (candidates.length === 0) return null;
-    if (candidates.length === 1) return candidates[0].file;
+    if (candidates.length === 1) return candidates[0]?.file ?? null;
 
     let largestFile: JSZip.JSZipObject | null = null;
     let maxBytes = -1;
@@ -95,9 +103,10 @@ export class RobustZipResolver {
     const sortedKeys = Object.keys(files).sort();
 
     for (const filePath of sortedKeys) {
-      if (files[filePath].dir) continue;
+      const file = files[filePath];
+      if (!file || file.dir) continue;
       if (extensions.some(ext => filePath.toLowerCase().endsWith(ext))) {
-        return { name: filePath, file: files[filePath] };
+        return { name: filePath, file };
       }
     }
     return null;
@@ -117,9 +126,9 @@ export async function extractZipEntry(
   validateZipEntrySize(file, name);
   const internalStream = (file as ZipObjectWithStream).internalStream;
   if (!internalStream) {
-    const data = await file.async('arraybuffer');
-    addExtractedZipBytes(budget, data.byteLength, name);
-    return data;
+    // Fail closed: no streaming primitive means we cannot enforce the byte
+    // budget during decompression (file.async would allocate the full entry).
+    throw new Error(`Security Exception: Streaming extraction unavailable for "${name}".`);
   }
 
   return new Promise<ArrayBuffer>((resolve, reject) => {

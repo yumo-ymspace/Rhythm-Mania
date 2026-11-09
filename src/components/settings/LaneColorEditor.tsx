@@ -13,8 +13,8 @@
 import { useState } from 'react';
 import type { GameSettings } from '../../types';
 
-const KEY_COUNTS = [2, 3, 4, 5, 6, 7, 8, 9];
-const FALLBACK_COLORS = ['#00b0ff', '#00b0ff', '#00b0ff', '#00b0ff', '#00b0ff', '#00b0ff', '#00b0ff', '#00b0ff', '#00b0ff'];
+const KEY_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const FALLBACK_COLORS = ['#00b0ff', '#00b0ff', '#00b0ff', '#00b0ff', '#00b0ff', '#00b0ff', '#00b0ff', '#00b0ff', '#00b0ff', '#00b0ff'];
 
 export default function LaneColorEditor({
   settings,
@@ -24,9 +24,9 @@ export default function LaneColorEditor({
   update: (patch: Partial<GameSettings>) => void;
 }) {
   const [keyCount, setKeyCount] = useState(4);
-  const settingKey = 'receptorColorsByKeyCount';
+  const settingKey = 'laneColorsByKeyCount';
   const palettes = settings[settingKey] || {};
-  const colors = Array.from({ length: keyCount }, (_, index) => palettes[keyCount]?.[index] || FALLBACK_COLORS[index]);
+  const colors = Array.from({ length: keyCount }, (_, index) => palettes[keyCount]?.[index] || FALLBACK_COLORS[index] || '#00b0ff');
 
   const setColors = (next: string[]) => update({ [settingKey]: { ...palettes, [keyCount]: next } } as Partial<GameSettings>);
 
@@ -45,7 +45,7 @@ export default function LaneColorEditor({
           </label>
         ))}
       </div>
-      <button onClick={() => setColors(colors.map(() => colors[0]))} className="w-full rounded-lg border border-white/[0.08] bg-[#193454]/60 hover:bg-[#193454] py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-200 hover:text-white transition shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+      <button onClick={() => setColors(colors.map(() => colors[0] ?? '#00b0ff'))} className="w-full rounded-lg border border-white/[0.08] bg-[#193454]/60 hover:bg-[#193454] py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-200 hover:text-white transition shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
         Link all button colours to lane 1
       </button>
     </div>

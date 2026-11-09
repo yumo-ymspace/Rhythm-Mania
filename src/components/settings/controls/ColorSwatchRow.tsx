@@ -10,7 +10,7 @@
  * from: https://github.com/yumo-ymspace/RhythmMania
  */
 
-import React from 'react';
+
 
 interface ColorSwatchRowProps {
   keys: { index: number; label: string; desc: string }[];

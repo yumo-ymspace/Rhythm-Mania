@@ -10,9 +10,10 @@
  * from: https://github.com/yumo-ymspace/RhythmMania
  */
 
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Keyboard, Pause, RotateCcw, Gamepad2 } from 'lucide-react';
 import type { GameSettings } from '../../types';
+import SettingInfoTip from './InfoTip';
 
 interface BindingMatrixProps {
   settings: GameSettings;
@@ -21,7 +22,7 @@ interface BindingMatrixProps {
 
 interface ActiveRebind {
   type: 'gameplay' | 'shortcut';
-  keyCount?: number;
+  keyCount?: number | undefined;
   colIndex?: number;
   settingId?: keyof GameSettings;
   label: string;
@@ -57,7 +58,7 @@ export default function BindingMatrix({ settings, update }: BindingMatrixProps) 
       if (activeRebind.type === 'gameplay' && activeRebind.keyCount !== undefined && activeRebind.colIndex !== undefined) {
         const keyCount = activeRebind.keyCount;
         const colIdx = activeRebind.colIndex;
-        const bindingsCopy = JSON.parse(JSON.stringify(settings.bindings));
+        const bindingsCopy = JSON.parse(JSON.stringify(settings.keyBindings));
         const columns = bindingsCopy[keyCount] || [];
 
         // Check if the pressed key is already bound to another column in the same key mode
@@ -70,7 +71,7 @@ export default function BindingMatrix({ settings, update }: BindingMatrixProps) 
 
         if (bindingsCopy[keyCount]) {
           bindingsCopy[keyCount][colIdx] = lowerKey;
-          update({ bindings: bindingsCopy });
+          update({ keyBindings: bindingsCopy });
         }
       } else if (activeRebind.type === 'shortcut' && activeRebind.settingId) {
         update({ [activeRebind.settingId]: lowerKey });
@@ -82,7 +83,7 @@ export default function BindingMatrix({ settings, update }: BindingMatrixProps) 
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeRebind, settings.bindings, update]);
+  }, [activeRebind, settings.keyBindings, update]);
 
   const formatKeyName = (key: string | undefined): string => {
     if (!key) return 'NONE';
@@ -104,22 +105,22 @@ export default function BindingMatrix({ settings, update }: BindingMatrixProps) 
     <div className="flex flex-col gap-6 mt-1 mb-4">
       {/* Active Rebind & Error Message Notification Header */}
       {(activeRebind || errorMsg) && (
-        <div className={`p-3 rounded-lg border flex items-center justify-between transition-all duration-200 ${
+        <div className={`p-3 rounded-md border flex items-center justify-between transition-all duration-200 ${
           errorMsg 
             ? 'bg-rose-950/40 border-rose-500/30 text-rose-200 settings-shake' 
-            : 'bg-[#0c2e56]/80 border-cyan-400/40 text-cyan-100 animate-pulse'
+            : 'bg-[#3a3880]/80 border-[#8a7dff]/40 text-[#e3defc] animate-pulse'
         }`}>
           <div className="flex items-center gap-2 text-xs">
             {errorMsg ? (
               <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
             ) : (
-              <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
+              <span className="w-2 h-2 rounded-full bg-[#8a7dff] animate-ping" />
             )}
             <span>
               {errorMsg ? (
                 <span>{errorMsg}</span>
               ) : (
-                <span>Rebinding <strong className="text-cyan-200 font-bold">{activeRebind?.label}</strong>. Press any key...</span>
+                <span>Rebinding <strong className="text-[#cfc8ff] font-bold">{activeRebind?.label}</strong>. Press any key...</span>
               )}
             </span>
           </div>
@@ -127,7 +128,7 @@ export default function BindingMatrix({ settings, update }: BindingMatrixProps) 
             {errorMsg && activeRebind && (
               <span className="text-[10px] text-rose-400/85 mr-1 font-sans">Press another key or Tab to exit</span>
             )}
-            <span className="text-[10px] bg-[#071932] border border-white/10 text-slate-300 px-1.5 py-0.5 rounded font-mono">
+            <span className="text-[10px] bg-[#232234] border border-black/30 text-[#a3a3c2] px-1.5 py-0.5 rounded font-mono">
               Tab to Cancel
             </span>
           </div>
@@ -136,24 +137,24 @@ export default function BindingMatrix({ settings, update }: BindingMatrixProps) 
 
       {/* ── SECTION 1: GAMEPLAY LANE KEYBINDS (SHOWN IN COMPACT ROWS) ──────── */}
       <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-2 pb-1.5 border-b border-white/[0.08]">
-          <Gamepad2 className="w-4 h-4 text-[var(--skin-accent)]" />
-          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-100">
+        <div className="flex items-center gap-2 pb-2 border-b border-black/30">
+          <Gamepad2 className="w-4 h-4 text-[#8a7dff]" />
+          <h3 className="text-[13px] font-semibold text-white font-sans">
             Gameplay Lane Keybinds
           </h3>
         </div>
 
         <div className="flex flex-col gap-2">
-          {[2, 3, 4, 5, 6, 7, 8, 9].map((num) => {
-            const columns = settings.bindings[num as keyof typeof settings.bindings] || [];
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => {
+            const columns = settings.keyBindings[num as keyof typeof settings.keyBindings] || [];
             return (
               <div 
                 key={num} 
-                className="py-2.5 px-3.5 rounded-lg bg-[#0a203b]/40 border border-white/[0.07] flex flex-row items-center justify-between gap-4 hover:border-white/[0.12] transition-all"
+                className="py-2.5 px-3.5 rounded-md bg-[#282740] border border-transparent flex flex-row items-center justify-between gap-4 hover:border-white/15 transition-all"
               >
                 {/* Compact Row Label */}
                 <div className="flex items-center min-w-10">
-                  <span className="text-xs font-bold text-slate-200 font-sans">{num}K</span>
+                  <span className="text-xs font-black text-white font-sans">{num}K</span>
                 </div>
 
                 {/* Streamlined Keys Container (Single Row Placement) */}
@@ -169,13 +170,13 @@ export default function BindingMatrix({ settings, update }: BindingMatrixProps) 
                           colIndex: idx, 
                           label: `${num}K - Column ${idx + 1}` 
                         })}
-                        className={`min-w-11 h-9 px-2 font-mono text-xs font-bold rounded-md transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer border focus:outline-none focus:ring-1 focus:ring-[var(--skin-accent)] ${
+                        className={`min-w-11 h-9 px-2 font-mono text-xs font-bold rounded-md transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer border focus:outline-none focus:ring-1 focus:ring-[#8a7dff]/40 ${
                           isRebindingNow 
-                            ? 'bg-[var(--skin-accent)]/20 text-[var(--skin-accent)] border-[var(--skin-accent)]/50 animate-pulse shadow-skin-accent-glow' 
-                            : 'bg-[#102a4a]/70 border-[#234b79]/50 hover:bg-[#193454] hover:text-white text-slate-200'
+                            ? 'bg-[#8a7dff]/20 text-[#b3a9ff] border-[#8a7dff]/60 animate-pulse shadow-[0_0_12px_rgba(138,125,255,0.35)]' 
+                            : 'bg-[#232234] border-white/10 hover:border-[#8a7dff]/40 hover:bg-white/[0.06] text-[#ececf5] hover:text-white'
                         }`}
                       >
-                        <span className="text-[8px] text-slate-400 scale-75 font-sans leading-none">
+                        <span className="text-[8px] text-[#8f8fa8] scale-75 font-sans leading-none">
                           C{idx + 1}
                         </span>
                         <span className="text-xs leading-none">
@@ -193,89 +194,83 @@ export default function BindingMatrix({ settings, update }: BindingMatrixProps) 
 
       {/* ── SECTION 2: SHORTCUT & UTILITY BINDINGS ─────────────────── */}
       <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-2 pb-1.5 border-b border-white/[0.08]">
-          <Keyboard className="w-4 h-4 text-cyan-300" />
-          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-100">
+        <div className="flex items-center gap-2 pb-2 border-b border-black/30">
+          <Keyboard className="w-4 h-4 text-[#8a7dff]" />
+          <h3 className="text-[13px] font-semibold text-white font-sans">
             Gameplay Shortcuts
           </h3>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {/* Pause / Resume */}
-          <div className="flex items-center justify-between p-3 rounded-lg bg-[#0a203b]/40 border border-white/[0.07] hover:border-white/[0.12] transition-all">
+          <div className="flex items-center justify-between p-3 rounded-md bg-[#282740] border border-transparent hover:border-white/15 transition-all">
             <div className="flex flex-col gap-0.5">
-              <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
-                <Pause className="w-3.5 h-3.5 text-slate-400" /> Pause / Resume
-              </span>
-              <span className="text-[10px] text-slate-400">
-                Pauses or resumes active song play
+              <span className="text-xs font-bold text-[#ececf5] flex items-center gap-1.5 font-sans">
+                <Pause className="w-3.5 h-3.5 text-[#8a7dff]" /> Pause / Resume
+                <SettingInfoTip label="Pause / Resume" text="Pauses or resumes active song play" />
               </span>
             </div>
             <button
               onClick={() => setActiveRebind({ 
                 type: 'shortcut', 
-                settingId: 'bindPause', 
+                settingId: 'pauseKey', 
                 label: 'Pause / Resume' 
               })}
-              className={`min-w-16 h-8 px-2 font-mono text-xs font-semibold rounded-md transition-all cursor-pointer border ${
-                activeRebind?.settingId === 'bindPause'
-                  ? 'bg-cyan-500/20 text-cyan-400 border-cyan-500/50 animate-pulse'
-                  : 'bg-[#102a4a]/70 border-[#234b79]/50 hover:bg-[#193454] hover:text-white text-slate-200'
+              className={`min-w-16 h-8 px-2.5 font-mono text-xs font-bold rounded-md transition-all cursor-pointer border ${
+                activeRebind?.settingId === 'pauseKey'
+                  ? 'bg-[#8a7dff]/20 text-[#b3a9ff] border-[#8a7dff]/60 animate-pulse'
+                  : 'bg-[#232234] border-white/10 hover:border-[#8a7dff]/40 hover:bg-white/[0.06] text-[#ececf5] hover:text-white'
               }`}
             >
-              {activeRebind?.settingId === 'bindPause' ? '?' : formatKeyName(settings.bindPause || 'escape')}
+              {activeRebind?.settingId === 'pauseKey' ? '?' : formatKeyName(settings.pauseKey || 'escape')}
             </button>
           </div>
 
           {/* Quick Restart */}
-          <div className="flex items-center justify-between p-3 rounded-lg bg-[#0a203b]/40 border border-white/[0.07] hover:border-white/[0.12] transition-all">
+          <div className="flex items-center justify-between p-3 rounded-md bg-[#282740] border border-transparent hover:border-white/15 transition-all">
             <div className="flex flex-col gap-0.5">
-              <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
-                <RotateCcw className="w-3.5 h-3.5 text-slate-400" /> Quick Restart / Retry
-              </span>
-              <span className="text-[10px] text-slate-400">
-                Instantly reloads and restarts current map
+              <span className="text-xs font-bold text-[#ececf5] flex items-center gap-1.5 font-sans">
+                <RotateCcw className="w-3.5 h-3.5 text-[#8a7dff]" /> Quick Restart / Retry
+                <SettingInfoTip label="Quick Restart / Retry" text="Instantly reloads and restarts current map" />
               </span>
             </div>
             <button
               onClick={() => setActiveRebind({ 
                 type: 'shortcut', 
-                settingId: 'bindRetry', 
+                settingId: 'retryKey', 
                 label: 'Quick Restart / Retry' 
               })}
-              className={`min-w-16 h-8 px-2 font-mono text-xs font-semibold rounded-md transition-all cursor-pointer border ${
-                activeRebind?.settingId === 'bindRetry'
-                  ? 'bg-cyan-500/20 text-cyan-400 border-cyan-500/50 animate-pulse'
-                  : 'bg-[#102a4a]/70 border-[#234b79]/50 hover:bg-[#193454] hover:text-white text-slate-200'
+              className={`min-w-16 h-8 px-2.5 font-mono text-xs font-bold rounded-md transition-all cursor-pointer border ${
+                activeRebind?.settingId === 'retryKey'
+                  ? 'bg-[#8a7dff]/20 text-[#b3a9ff] border-[#8a7dff]/60 animate-pulse'
+                  : 'bg-[#232234] border-white/10 hover:border-[#8a7dff]/40 hover:bg-white/[0.06] text-[#ececf5] hover:text-white'
               }`}
             >
-              {activeRebind?.settingId === 'bindRetry' ? '?' : formatKeyName(settings.bindRetry || 'r')}
+              {activeRebind?.settingId === 'retryKey' ? '?' : formatKeyName(settings.retryKey || 'r')}
             </button>
           </div>
 
           {/* Skip Intro */}
-          <div className="flex items-center justify-between p-3 rounded-lg bg-[#0a203b]/40 border border-white/[0.07] hover:border-white/[0.12] transition-all">
+          <div className="flex items-center justify-between p-3 rounded-md bg-[#282740] border border-transparent hover:border-white/15 transition-all">
             <div className="flex flex-col gap-0.5">
-              <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
-                <span className="text-[11px]">⏭</span> Skip Intro
-              </span>
-              <span className="text-[10px] text-slate-400">
-                Jump over long silence before first note
+              <span className="text-xs font-bold text-[#ececf5] flex items-center gap-1.5 font-sans">
+                <span className="text-[11px] text-[#8a7dff]">⏭</span> Skip Intro
+                <SettingInfoTip label="Skip Intro" text="Jump over long silence before first note" />
               </span>
             </div>
             <button
               onClick={() => setActiveRebind({ 
                 type: 'shortcut', 
-                settingId: 'bindSkipIntro', 
+                settingId: 'skipIntroKey', 
                 label: 'Skip Intro' 
               })}
-              className={`min-w-16 h-8 px-2 font-mono text-xs font-semibold rounded-md transition-all cursor-pointer border ${
-                activeRebind?.settingId === 'bindSkipIntro'
-                  ? 'bg-cyan-500/20 text-cyan-400 border-cyan-500/50 animate-pulse'
-                  : 'bg-[#102a4a]/70 border-[#234b79]/50 hover:bg-[#193454] hover:text-white text-slate-200'
+              className={`min-w-16 h-8 px-2.5 font-mono text-xs font-bold rounded-md transition-all cursor-pointer border ${
+                activeRebind?.settingId === 'skipIntroKey'
+                  ? 'bg-[#8a7dff]/20 text-[#b3a9ff] border-[#8a7dff]/60 animate-pulse'
+                  : 'bg-[#232234] border-white/10 hover:border-[#8a7dff]/40 hover:bg-white/[0.06] text-[#ececf5] hover:text-white'
               }`}
             >
-              {activeRebind?.settingId === 'bindSkipIntro' ? '?' : formatKeyName((settings as unknown as Record<string, string>).bindSkipIntro || 'enter')}
+              {activeRebind?.settingId === 'skipIntroKey' ? '?' : formatKeyName(settings.skipIntroKey || 'enter')}
             </button>
           </div>
         </div>

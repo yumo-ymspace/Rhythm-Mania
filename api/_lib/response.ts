@@ -11,13 +11,6 @@
  */
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import {
-  ensureCsrfCookie,
-  isSecureRequest,
-  isValidCsrfToken,
-  parseCookies,
-  SESSION_COOKIE_NAME,
-} from './auth.js';
 import { isProductionEnvironment } from './env.js';
 
 export interface ApiResponse<T = unknown> {
@@ -28,11 +21,11 @@ export interface ApiResponse<T = unknown> {
   meta?: Record<string, unknown>;
 }
 
-export const ALLOWED_HOSTS = ['rhythm-mania.com', 'beta.rhythm-mania.com'] as const;
+export const ALLOWED_HOSTS = ['rhythm-mania.com', 'beta.rhythm-mania.com', 'v1.rhythm-mania.com'] as const;
 
 export function isAllowedHost(hostWithPort?: string | null, isProduction?: boolean): boolean {
   if (!hostWithPort || typeof hostWithPort !== 'string') return false;
-  const host = hostWithPort.split(':')[0].trim().toLowerCase();
+  const host = (hostWithPort.split(':')[0] ?? '').trim().toLowerCase();
   if (!host) return false;
 
   const prod = isProduction ?? isProductionEnvironment();
@@ -65,7 +58,7 @@ export function isAllowedOrigin(originStr?: string | null, isProduction?: boolea
 export function getRequestOrigin(req: VercelRequest): string {
   const forwardedHost = req.headers['x-forwarded-host'];
   const hostHeader = Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost || req.headers.host;
-  const rawHost = (Array.isArray(hostHeader) ? hostHeader[0] : hostHeader || '').split(',')[0].trim();
+  const rawHost = (Array.isArray(hostHeader) ? hostHeader[0] : hostHeader || '').split(',')[0]?.trim() ?? '';
 
   const isProd = isProductionEnvironment();
   const host = isAllowedHost(rawHost, isProd)
@@ -74,38 +67,17 @@ export function getRequestOrigin(req: VercelRequest): string {
 
   const forwardedProto = req.headers['x-forwarded-proto'];
   const protoHeader = Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto;
-  const proto = (protoHeader || (host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https'))
-    .split(',')[0]
+  const proto = ((protoHeader || (host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https')).split(',')[0] ?? '')
     .trim()
     .toLowerCase();
 
   return `${proto === 'http' ? 'http' : 'https'}://${host}`;
 }
 
-const APPROVED_OAUTH_REFERER_HOSTS = new Set([
-  'accounts.google.com',
-  'osu.ppy.sh',
-]);
-
-function isOAuthCallbackRequest(req: VercelRequest): boolean {
-  const url = req.url || '';
-  if (url.includes('/api/auth/google/callback') || url.includes('/api/auth/osu/callback')) return true;
-  const routeParam = (req.query as Record<string, unknown>)?._route;
-  const routeStr = Array.isArray(routeParam)
-    ? typeof routeParam[0] === 'string'
-      ? routeParam[0]
-      : ''
-    : typeof routeParam === 'string'
-      ? routeParam
-      : '';
-  return routeStr.includes('google/callback') || routeStr.includes('osu/callback');
-}
-
 export function validateRequestOrigin(req: VercelRequest): boolean {
-  const isOAuthCallback = isOAuthCallbackRequest(req);
   const fetchSite = req.headers['sec-fetch-site'];
   if (typeof fetchSite === 'string' && fetchSite.toLowerCase() === 'cross-site') {
-    if (!isOAuthCallback) return false;
+    return false;
   }
 
   const isProd = isProductionEnvironment();
@@ -122,14 +94,7 @@ export function validateRequestOrigin(req: VercelRequest): boolean {
   const origin = req.headers.origin;
   if (typeof origin === 'string' && origin.trim()) {
     if (!isAllowedOrigin(origin, isProd)) {
-      if (!isOAuthCallback) return false;
-      try {
-        const originUrl = new URL(origin);
-        if (!APPROVED_OAUTH_REFERER_HOSTS.has(originUrl.hostname.toLowerCase())) return false;
-        if (isProd && originUrl.protocol !== 'https:') return false;
-      } catch {
-        return false;
-      }
+      return false;
     }
   }
 
@@ -139,9 +104,7 @@ export function validateRequestOrigin(req: VercelRequest): boolean {
     try {
       const refererUrl = new URL(referer);
       if (!isAllowedHost(refererUrl.host, isProd)) {
-        if (!isOAuthCallback || !APPROVED_OAUTH_REFERER_HOSTS.has(refererUrl.hostname.toLowerCase())) {
-          return false;
-        }
+        return false;
       }
     } catch {
       return false;
@@ -161,10 +124,10 @@ export function handleCors(req: VercelRequest, res: VercelResponse): boolean {
   if (typeof requestOrigin === 'string' && isAllowedOrigin(requestOrigin)) {
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Access-Control-Allow-Origin', requestOrigin);
-    res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
     res.setHeader(
       'Access-Control-Allow-Headers',
-      'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Type, Authorization'
+      'X-Requested-With, Accept, Accept-Version, Content-Type'
     );
     res.setHeader('Vary', 'Origin');
   }
@@ -173,12 +136,20 @@ export function handleCors(req: VercelRequest, res: VercelResponse): boolean {
     res.status(204).end();
     return true;
   }
-  ensureCsrfCookie(req, res, isSecureRequest(req));
   return false;
 }
 
 export function isSameOriginRequest(req: VercelRequest): boolean {
   if (!validateRequestOrigin(req)) return false;
+
+  // Fail closed when neither Origin nor Referer is present on state-changing
+  // requests. GET-only public endpoints may still allow headerless reads.
+  const method = (req.method || 'GET').toUpperCase();
+  const hasOrigin = typeof req.headers.origin === 'string' && req.headers.origin.trim() !== '';
+  const hasReferer = typeof req.headers.referer === 'string' && req.headers.referer.trim() !== '';
+  if (!hasOrigin && !hasReferer && method !== 'GET' && method !== 'OPTIONS' && method !== 'HEAD') {
+    return false;
+  }
 
   const expectedOrigin = getRequestOrigin(req);
   const origin = req.headers.origin;
@@ -201,19 +172,14 @@ export function isSameOriginRequest(req: VercelRequest): boolean {
     }
   }
 
-  return true;
+  // Headerless GET/HEAD/OPTIONS reads are allowed (public catalog data);
+  // all other headerless methods were rejected above.
+  return method === 'GET' || method === 'OPTIONS' || method === 'HEAD';
 }
 
 export function requireSameOrigin(req: VercelRequest, res: VercelResponse): boolean {
   if (!isSameOriginRequest(req)) {
     sendError(res, 403, 'Request origin is not allowed');
-    return false;
-  }
-
-  // Cookie-authenticated mutations require the signed double-submit proof.
-  // Bearer-token requests do not rely on the session cookie for authority.
-  if (parseCookies(req)[SESSION_COOKIE_NAME] && !isValidCsrfToken(req)) {
-    sendError(res, 403, 'Invalid CSRF token');
     return false;
   }
   return true;

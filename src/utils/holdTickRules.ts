@@ -34,13 +34,13 @@ export function resolveHoldTickInterval(value: unknown): number {
 
 export const holdTickIntervalMs = resolveHoldTickInterval(import.meta.env.VITE_HOLD_TICK_INTERVAL_MS);
 
-export function initializeHoldTailTicks(note: HitObject, badWindowMs: number, intervalMs: number): void {
+export function initializeHoldTailTicks(note: HitObject, mehWindowMs: number, intervalMs: number): void {
   if (note.type !== 'hold' || note.endTime === undefined) return;
   // Ticks are strictly outside each endpoint's Bad window. The fractional
   // offset keeps an exact endpoint timestamp out of the middle-note range.
-  note.tailTickStartTime = note.time + badWindowMs + TICK_BOUNDARY_EPSILON_MS;
+  note.tailTickStartTime = note.time + mehWindowMs + TICK_BOUNDARY_EPSILON_MS;
   note.nextTailTickTime = note.tailTickStartTime;
-  note.tailTickEndTime = note.endTime - badWindowMs;
+  note.tailTickEndTime = note.endTime - mehWindowMs;
   note.tailTickIntervalMs = intervalMs;
   note.tailMissRunActive = false;
   note.tailRequiresRepress = false;

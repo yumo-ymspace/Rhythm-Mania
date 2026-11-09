@@ -10,23 +10,43 @@
  * from: https://github.com/yumo-ymspace/RhythmMania
  */
 
-import { PlayfieldVisualSettings, ResolvedSkin } from './types';
+import { isArgonSkin } from './argonSkin';
+import { type PlayfieldVisualSettings, type ResolvedSkin } from './types';
 
 export function getLaneColors(settings: PlayfieldVisualSettings, keyCount: number): string[] | null {
-  const colors = settings.receptorColorsByKeyCount?.[keyCount];
+  if (isArgonSkin(settings)) return null;
+  const colors = settings.laneColorsByKeyCount?.[keyCount];
   return Array.isArray(colors) && colors.length === keyCount ? colors : null;
 }
 
-export function isCircleSkinMode(settings: PlayfieldVisualSettings): boolean {
-  return settings.playfieldStyle === 'circle' ||
-         settings.skinId === 'circles' ||
-         settings.skinId === 'glassy-spheres' ||
-         settings.skinId === 'hollow-rings';
+export type PlayfieldRenderStyle = 'argon' | 'triangles' | 'rhythmplus' | 'rhythmplus-dynamic';
+
+/**
+ * Which playfield geometry the WebGL2 renderer draws. Argon is the default;
+ * the two RhythmPlus legacy skins draw their slim-bar treatment instead.
+ * Anything else (including stored `rhythmmania`/circle-era values) falls
+ * back to argon.
+ */
+export function resolvePlayfieldStyle(settings: PlayfieldVisualSettings): PlayfieldRenderStyle {
+  if (settings.barSkinStyle === 'triangles') return 'triangles';
+  if (settings.barSkinStyle === 'rhythmplus-dynamic') return 'rhythmplus-dynamic';
+  if (settings.barSkinStyle === 'rhythmplus') return 'rhythmplus';
+  return 'argon';
+}
+
+/**
+ * Font for the in-playfield judgment popup and centre combo text.
+ * Triangles uses Orbitron; every other style keeps Nunito. Imported .osk
+ * sprite judgments/digits are separate — they only load when that .osk
+ * skin itself is selected, and they replace this text when present.
+ */
+export function resolveJudgementComboFontFamily(settings: PlayfieldVisualSettings): string {
+  return resolvePlayfieldStyle(settings) === 'triangles'
+    ? "'Orbitron', 'Nunito', system-ui, sans-serif"
+    : "'Nunito', system-ui, sans-serif";
 }
 
 export function resolveSkinTheme(settings: PlayfieldVisualSettings): ResolvedSkin {
-  const isCircle = isCircleSkinMode(settings);
-  
   let colors = {
     blue: '#2e6b9e',
     white: '#eceff1',
@@ -34,7 +54,14 @@ export function resolveSkinTheme(settings: PlayfieldVisualSettings): ResolvedSki
     cyan: '#00b0ff'
   };
 
-  if (settings.skinId === 'custom' && settings.customSkinColors && settings.customSkinColors.length >= 4) {
+  if (isArgonSkin(settings)) {
+    colors = {
+      blue: '#ffc528',
+      white: '#fc6d01',
+      accent: '#d5235a',
+      cyan: '#cb3cec',
+    };
+  } else if (settings.skinId === 'custom' && settings.customSkinColors && settings.customSkinColors.length >= 4) {
     colors = {
       blue: settings.customSkinColors[0] || '#2e6b9e',
       white: settings.customSkinColors[1] || '#eceff1',
@@ -47,13 +74,6 @@ export function resolveSkinTheme(settings: PlayfieldVisualSettings): ResolvedSki
       white: '#ffc107',
       accent: '#f50057',
       cyan: '#00e676'
-    };
-  } else if (settings.skinId === 'circles') {
-    colors = {
-      blue: '#2979ff',
-      white: '#ff4081',
-      accent: '#ffeb3b',
-      cyan: '#00e5ff'
     };
   } else if (settings.skinId === 'cyberpunk') {
     colors = {
@@ -76,24 +96,9 @@ export function resolveSkinTheme(settings: PlayfieldVisualSettings): ResolvedSki
       accent: '#cbd5e1',
       cyan: '#64748b'
     };
-  } else if (settings.skinId === 'glassy-spheres') {
-    colors = {
-      blue: '#0284c7',
-      white: '#ec4899',
-      accent: '#eab308',
-      cyan: '#06b6d4'
-    };
-  } else if (settings.skinId === 'hollow-rings') {
-    colors = {
-      blue: '#3b82f6',
-      white: '#c084fc',
-      accent: '#f43f5e',
-      cyan: '#14b8a6'
-    };
   }
 
   return {
-    isCircleMode: isCircle,
     colors,
     customHoldColor: '#38bdf8'
   };

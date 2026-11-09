@@ -10,13 +10,13 @@
  * from: https://github.com/yumo-ymspace/RhythmMania
  */
 
-import React from 'react';
+
 
 interface SettingsButtonProps {
   label: string;
   onClick: () => void;
   danger?: boolean;
-  id?: string;
+  id?: string | undefined;
 }
 
 export default function SettingsButton({ label, onClick, danger, id }: SettingsButtonProps) {
@@ -24,10 +24,10 @@ export default function SettingsButton({ label, onClick, danger, id }: SettingsB
     <button
       id={id}
       onClick={onClick}
-      className={`px-4 py-1.5 rounded text-sm font-medium transition-colors ${
+      className={`px-4 py-2 rounded-md text-[13px] font-semibold font-sans transition-colors active:scale-[0.98] cursor-pointer ${
         danger
-          ? 'bg-red-500/10 text-red-400 hover:bg-red-500/20 border border-red-500/20'
-          : 'bg-[#193454]/70 text-slate-100 hover:bg-[#193454] hover:text-white border border-[#2d5584]/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+          ? 'bg-[#e0497a]/15 text-[#f0a3b5] hover:bg-[#e0497a]/25 border border-[#e0497a]/30'
+          : 'bg-[#6b5cff] text-white hover:bg-[#7d70ff]'
       }`}
     >
       {label}

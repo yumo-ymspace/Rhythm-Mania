@@ -10,7 +10,45 @@
  * from: https://github.com/yumo-ymspace/RhythmMania
  */
 
-import { ColumnJudgementCounts, JudgementType } from '../types';
+import { type ColumnJudgementCounts, type JudgementType } from '../types';
+
+export interface ColumnJudgementRow extends ColumnJudgementCounts {
+  total: number;
+}
+
+/**
+ * One display row per column (0..keyCount-1), zero-filled where the score
+ * state has no entry, with the per-column judgement total attached.
+ */
+export function buildColumnJudgementRows(
+  columnJudgements: readonly ColumnJudgementCounts[] | null | undefined,
+  keyCount: number,
+): ColumnJudgementRow[] {
+  const count = Math.max(1, Math.min(10, Math.floor(keyCount || 4)));
+  const byColumn = new Map<number, ColumnJudgementCounts>();
+  if (Array.isArray(columnJudgements)) {
+    for (const entry of columnJudgements) {
+      if (entry && Number.isInteger(entry.column)) byColumn.set(entry.column, entry);
+    }
+  }
+  const rows: ColumnJudgementRow[] = [];
+  for (let column = 0; column < count; column++) {
+    const entry = byColumn.get(column);
+    const row: ColumnJudgementRow = {
+      column,
+      perfectCount: entry?.perfectCount ?? 0,
+      greatCount: entry?.greatCount ?? 0,
+      goodCount: entry?.goodCount ?? 0,
+      okCount: entry?.okCount ?? 0,
+      mehCount: entry?.mehCount ?? 0,
+      missCount: entry?.missCount ?? 0,
+      total: 0,
+    };
+    row.total = row.perfectCount + row.greatCount + row.goodCount + row.okCount + row.mehCount + row.missCount;
+    rows.push(row);
+  }
+  return rows;
+}
 import { UnstableRateAccumulator } from './unstableRateAccumulator';
 
 /**
@@ -22,11 +60,11 @@ export function initializeColumnJudgements(keyCount: number): ColumnJudgementCou
   for (let col = 0; col < count; col++) {
     result.push({
       column: col,
-      marvelousCount: 0,
       perfectCount: 0,
       greatCount: 0,
       goodCount: 0,
-      badCount: 0,
+      okCount: 0,
+      mehCount: 0,
       missCount: 0,
     });
   }
@@ -48,11 +86,11 @@ export function incrementColumnJudgement(
   if (!entry) {
     entry = {
       column,
-      marvelousCount: 0,
       perfectCount: 0,
       greatCount: 0,
       goodCount: 0,
-      badCount: 0,
+      okCount: 0,
+      mehCount: 0,
       missCount: 0,
     };
     columnJudgements.push(entry);
@@ -60,9 +98,6 @@ export function incrementColumnJudgement(
   }
 
   switch (judgement) {
-    case 'marvelous':
-      entry.marvelousCount++;
-      break;
     case 'perfect':
       entry.perfectCount++;
       break;
@@ -72,8 +107,11 @@ export function incrementColumnJudgement(
     case 'good':
       entry.goodCount++;
       break;
-    case 'bad':
-      entry.badCount++;
+    case 'ok':
+      entry.okCount++;
+      break;
+    case 'meh':
+      entry.mehCount++;
       break;
     case 'miss':
       entry.missCount++;

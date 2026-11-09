@@ -18,12 +18,10 @@ export class TouchInputAdapter {
   private activeTouches: Map<number, number> = new Map();
   private onKeyDown: (lane: number) => void;
   private onKeyUp: (lane: number) => void;
-  private fullScreenTouch: boolean;
 
-  constructor(onKeyDown: (lane: number) => void, onKeyUp: (lane: number) => void, fullScreenTouch = false) {
+  constructor(onKeyDown: (lane: number) => void, onKeyUp: (lane: number) => void) {
     this.onKeyDown = onKeyDown;
     this.onKeyUp = onKeyUp;
-    this.fullScreenTouch = fullScreenTouch;
   }
 
   /**
@@ -44,23 +42,22 @@ export class TouchInputAdapter {
   /**
    * Tracks start of touchscreen gestures, routing hits directly to virtual key states
    */
-  public handleTouchStart(e: TouchEvent, containerRect: DOMRect, keyCount: number, upsurfaceNoteMode: boolean = false) {
+  public handleTouchStart(e: TouchEvent, containerRect: DOMRect, keyCount: number, scrollUpwards: boolean = false) {
     e.preventDefault();
 
     for (let i = 0; i < e.changedTouches.length; i++) {
       const touch = e.changedTouches[i];
+      if (!touch) continue;
       const relativeY = touch.clientY - containerRect.top;
       const verticalRatio = relativeY / containerRect.height;
 
-      if (!this.fullScreenTouch) {
-        if (upsurfaceNoteMode) {
-          if (verticalRatio > (1 - VERTICAL_TOUCH_ZONE_THRESHOLD)) {
-            continue;
-          }
-        } else {
-          if (verticalRatio < VERTICAL_TOUCH_ZONE_THRESHOLD) {
-            continue;
-          }
+      if (scrollUpwards) {
+        if (verticalRatio > (1 - VERTICAL_TOUCH_ZONE_THRESHOLD)) {
+          continue;
+        }
+      } else {
+        if (verticalRatio < VERTICAL_TOUCH_ZONE_THRESHOLD) {
+          continue;
         }
       }
 
@@ -80,36 +77,19 @@ export class TouchInputAdapter {
   /**
    * Tracks slide motions (sweeps) across vertical lanes for games like Piano Tiles / Tap Tap Reborn
    */
-  public handleTouchMove(e: TouchEvent, containerRect: DOMRect, keyCount: number, upsurfaceNoteMode: boolean = false) {
+  public handleTouchMove(e: TouchEvent, containerRect: DOMRect, keyCount: number, scrollUpwards: boolean = false) {
     e.preventDefault();
 
     for (let i = 0; i < e.changedTouches.length; i++) {
       const touch = e.changedTouches[i];
+      if (!touch) continue;
       const previousLane = this.activeTouches.get(touch.identifier);
 
       if (previousLane !== undefined) {
         const relativeY = touch.clientY - containerRect.top;
         const verticalRatio = relativeY / containerRect.height;
 
-        if (this.fullScreenTouch) {
-          const relativeX = touch.clientX - containerRect.left;
-          const currentLane = this.getLaneIndex(relativeX, containerRect.width, keyCount);
-          if (currentLane >= 0 && currentLane < keyCount && currentLane !== previousLane) {
-            this.activeTouches.delete(touch.identifier);
-            const previousStillHasTouch = Array.from(this.activeTouches.values()).includes(previousLane);
-            if (!previousStillHasTouch) {
-              this.onKeyUp(previousLane);
-            }
-            const currentHasTouch = Array.from(this.activeTouches.values()).includes(currentLane);
-            this.activeTouches.set(touch.identifier, currentLane);
-            if (!currentHasTouch) {
-              this.onKeyDown(currentLane);
-            }
-          }
-          continue;
-        }
-
-        if (upsurfaceNoteMode) {
+        if (scrollUpwards) {
           // Sticky holds: only release on large downward drift, not the tighter start zone
           if (verticalRatio > (1 - VERTICAL_HOLD_RELEASE_THRESHOLD)) {
             this.activeTouches.delete(touch.identifier);
@@ -171,6 +151,7 @@ export class TouchInputAdapter {
 
     for (let i = 0; i < e.changedTouches.length; i++) {
       const touch = e.changedTouches[i];
+      if (!touch) continue;
       const lane = this.activeTouches.get(touch.identifier);
 
       if (lane !== undefined) {
@@ -184,7 +165,7 @@ export class TouchInputAdapter {
   }
 
   /**
-   * Ensures physical boundary slips cleanly release key bindings without holds sticking
+   * Ensures physical boundary slips cleanly release held keys without holds sticking
    */
   public handleTouchCancel(e: TouchEvent) {
     // Treat cancellation as direct key lifts

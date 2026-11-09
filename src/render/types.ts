@@ -10,14 +10,18 @@
  * from: https://github.com/yumo-ymspace/RhythmMania
  */
 
-import { GameSettings } from '../types';
+import { type GameSettings } from '../types';
 
 export interface ColumnLayout {
   x: number;
   width: number;
   color: string;
+  /** Stage/lane background colour (Triangles skin); defaults to color. */
+  bgColor?: string | undefined;
   pressed: boolean;
   glow: number;
+  /** Song time (ms) of the last non-miss judgement in this column; drives the .osk hit explosion. */
+  lastHitTimeMs?: number | undefined;
 }
 
 export interface VisibleNote {
@@ -25,20 +29,21 @@ export interface VisibleNote {
   column: number;
   type: 'normal' | 'hold';
   time: number;
-  endTime?: number;
+  endTime?: number | undefined;
   isHit: boolean;
   isReleased: boolean;
   isMissed: boolean;
   isHoldFailed: boolean;
   releaseTime?: number;
   releaseGraceUntil?: number;
-  isReleaseMissed?: boolean;
-  isReleaseHit?: boolean;
+  isReleaseMissed?: boolean | undefined;
+  isReleaseHit?: boolean | undefined;
+  isHolding?: boolean;
   isEndPassed?: boolean;
-  earlyReleaseTime?: number;
-  tailResumedTime?: number;
+  earlyReleaseTime?: number | undefined;
+  tailResumedTime?: number | undefined;
   releaseZoneArmedTime?: number;
-  holdRulesVersion?: 1 | 2;
+  holdRulesVersion?: 1 | 2 | 3 | undefined;
   tailSegments?: Array<{ startY: number; endY: number }>;
   missedTailSegments?: Array<{ startY: number; endY: number }>;
   endpointTailSegment?: { startY: number; endY: number };
@@ -52,15 +57,11 @@ export interface VisibleNote {
   styleKey: string;
 }
 
-export interface Particle {
-  x: number;
+/** A culled, scroll-projected measure guide line for the current frame. */
+export interface BarLineVisual {
   y: number;
-  vx: number;
-  vy: number;
-  size: number;
-  color: string;
-  alpha: number;
-  decay: number;
+  time: number;
+  major: boolean;
 }
 
 export interface HitErrorTick {
@@ -71,29 +72,25 @@ export interface HitErrorTick {
 }
 
 export interface PlayfieldVisualSettings {
-  upsurfaceNoteMode: boolean;
+  scrollUpwards: boolean;
   scrollSpeed: number;
-  audioOffset: number;
-  visualOffset: number;
-  skinId?: string;
-  customSkinColors?: string[];
-  squareRenderStyle?: 'rhythmmania' | 'rhythmplus' | 'rhythmplus-dynamic';
-  receptorColorsByKeyCount?: Record<number, string[]>;
-  noteOpacity?: number;
-  receptorOpacity?: number;
-  circleSize?: number;
-  noteSizeMultiplier?: number;
-  receptorSizeMultiplier?: number;
-  playfieldStyle?: 'square' | 'circle';
-  judgementPositionY?: number;
-  laneSeparatorOpacity?: number;
-  selectedMods?: string[];
-  backgroundDim?: number;
-  disableParticles?: boolean;
-  disableLaneShake?: boolean;
-  enableMapSV?: boolean;
-  babylonFloor?: boolean;
-  playfieldWidthPercent?: number;
+  audioOffsetMs: number;
+  visualOffsetMs: number;
+  skinId?: string | undefined;
+  customSkinColors?: string[] | undefined;
+  barSkinStyle?: import('../types').BarSkinStyle | undefined;
+  laneColorsByKeyCount?: Record<number, string[]> | undefined;
+  /** Per-column width ratios from an imported .osk skin (sums to 1). */
+  columnWidthRatios?: number[] | undefined;
+  /** Inter-column spacing ratios from an imported .osk skin. */
+  columnSpacingRatios?: number[] | undefined;
+  judgementPositionY?: number | undefined;
+  laneSeparatorOpacity?: number | undefined;
+  selectedMods?: string[] | undefined;
+  gameplayBackgroundDim?: number | undefined;
+  applyBeatmapScrollVelocity?: boolean | undefined;
+  playfieldWidthPercent?: number | undefined;
+  showMeasureLines?: boolean | undefined;
 }
 
 export interface PlayfieldFrame {
@@ -103,19 +100,21 @@ export interface PlayfieldFrame {
   receptorY: number;
   columns: ColumnLayout[];
   notes: VisibleNote[];
-  particles: Particle[];
-  hitErrorTicks: HitErrorTick[];
-  hitErrorAvgMs: number | null;
-  shake: number;
+  // NOTE: playfield frames carry no HUD state. Hit-error meters are drawn by
+  // the ManiaHud overlay from its own tick data, never from this frame.
   settingsSlice: PlayfieldVisualSettings;
   showKeyLabels: boolean;
   keyLabels: string[];
   isFocusMode: boolean;
-  isMobile: boolean;
+  combo?: number;
+  breaks?: Array<{ startTime: number; endTime: number }>;
+  /** Imported .osk skin textures for this frame; null/absent = procedural. */
+  oskSkin?: import('./oskSkin').ResolvedOskSkin | null;
+  /** Purely visual measure guide lines (osu!lazer mania parity). */
+  barLines?: BarLineVisual[];
 }
 
 export interface ResolvedSkin {
-  isCircleMode: boolean;
   colors: {
     blue: string;
     white: string;
@@ -125,14 +124,16 @@ export interface ResolvedSkin {
   customHoldColor: string;
 }
 
-export interface InitOpts {
+export interface PlayfieldRendererInitOptions {
   settings: GameSettings;
   keyCount: number;
 }
 
 export interface IPlayfieldRenderer {
-  init(canvas: HTMLCanvasElement, opts: InitOpts): Promise<void>;
+  init(canvas: HTMLCanvasElement, opts: PlayfieldRendererInitOptions): Promise<void>;
   resize(width: number, height: number, dpr: number): void;
   render(frame: PlayfieldFrame): void;
   destroy(): void;
+  /** True when the backing graphics context bound successfully. */
+  isReady(): boolean;
 }

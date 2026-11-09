@@ -10,7 +10,7 @@
  * from: https://github.com/yumo-ymspace/RhythmMania
  */
 
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 
 interface HitErrorGraphProps {
   /** Signed millisecond errors (negative = early, positive = late). Session-only samples. */
@@ -23,11 +23,11 @@ const BIN_COUNT = 41;
 /** Tier color bands matching the judgement pill palette (approximate windows). */
 function binColor(center: number): string {
   const a = Math.abs(center);
-  if (a <= 21) return '#22d3ee';   // marvelous-ish
-  if (a <= 45) return '#0d9488';   // perfect-ish
-  if (a <= 90) return '#16a34a';   // great-ish
-  if (a <= 130) return '#d97706';  // good-ish
-  return '#7e22ce';                // bad-ish
+  if (a <= 21) return '#22d3ee';   // Perfect (perfect)
+  if (a <= 45) return '#3b82f6';   // Great (great) - blue
+  if (a <= 90) return '#4ade80';   // Good (good) - green
+  if (a <= 130) return '#fb923c';  // Ok (ok) - orange
+  return '#facc15';                // Meh (meh) - yellow
 }
 
 export default function HitErrorGraph({ errors, unstableRate }: HitErrorGraphProps) {
@@ -57,7 +57,7 @@ export default function HitErrorGraph({ errors, unstableRate }: HitErrorGraphPro
       let idx = Math.floor((e + maxAbs) / binWidth);
       if (idx < 0) idx = 0;
       if (idx >= BIN_COUNT) idx = BIN_COUNT - 1;
-      bins[idx]++;
+      bins[idx] = (bins[idx] ?? 0) + 1;
     }
     const maxCount = Math.max(1, ...bins);
 

@@ -10,17 +10,17 @@
  * from: https://github.com/yumo-ymspace/RhythmMania
  */
 
-import React from 'react';
+
 
 interface SettingsToggleProps {
   checked: boolean;
   onChange: (v: boolean) => void;
-  id?: string;
+  id?: string | undefined;
 }
 
 export default function SettingsToggle({ checked, onChange, id }: SettingsToggleProps) {
   return (
-    <label className="relative inline-flex items-center cursor-pointer select-none h-5 w-9 shrink-0">
+    <label className="relative inline-flex items-center cursor-pointer select-none h-6 w-11 shrink-0">
       <input
         type="checkbox"
         id={id}
@@ -29,13 +29,15 @@ export default function SettingsToggle({ checked, onChange, id }: SettingsToggle
         className="sr-only peer"
       />
       <span
-        className={`w-9 h-5 rounded-full transition-colors flex-shrink-0 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-[var(--skin-accent)] ${
-          checked ? 'bg-[var(--skin-accent)]' : 'bg-[#122844] border border-[#1f3f6b]/50'
+        className={`w-11 h-6 rounded-full transition-colors duration-100 flex-shrink-0 peer-focus:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-[#8a7dff]/60 border-2 ${
+          checked
+            ? 'bg-[#8a7dff] border-[#8a7dff]'
+            : 'bg-transparent border-[#5b5a8a] hover:border-[#8a7dff]'
         }`}
       >
         <span
-          className={`block mt-0.5 ml-0.5 bg-white w-4 h-4 rounded-full transition-transform ${
-            checked ? 'translate-x-4' : 'translate-x-0'
+          className={`block mt-[1px] ml-[1px] bg-white w-[18px] h-[18px] rounded-full transition-transform duration-100 ${
+            checked ? 'translate-x-5' : 'translate-x-0'
           }`}
         />
       </span>

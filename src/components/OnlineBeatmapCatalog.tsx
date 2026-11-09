@@ -10,13 +10,14 @@
  * from: https://github.com/yumo-ymspace/RhythmMania
  */
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import JSZip from 'jszip';
 import {
-  Search, X, Music, Music2, Check, Loader, Download, Info, KeyRound, LogOut, ChevronDown,
+  Search, X, Music, Check, Loader, Download, Info, ChevronDown,
+  LayoutGrid, ListMusic,
 } from 'lucide-react';
-import { Beatmap } from '../types';
+import { type Beatmap } from '../types';
 import { parseBeatmap, parseMediaPaths } from '../utils/beatmapParser';
 import { storageManager } from '../utils/storageManager';
 import { MAX_COMPRESSED_SIZE_BYTES, validateZipLimits, createZipExtractionBudget, decodeBoundedUtf8 } from '../utils/securityLimits';
@@ -24,17 +25,13 @@ import { computeBeatmapHash } from '../utils/replayManager';
 import { extractZipEntry } from '../utils/zipResolver';
 import { computeChecksum, inferChecksumAlgorithm } from '../utils/checksum';
 import { saveCatalogSetMetadata } from '../utils/catalogSetMetadata';
-import { fetchCurrentUser, type AuthUser } from '../utils/authClient';
-import { withCsrfHeaders } from '../utils/csrfClient';
 import {
-  clearOsuConnection,
-  connectByoCredentials,
   downloadBeatmapsetArchive,
-  getValidOsuAccessToken,
-  hasOsuConnection,
-  initiateOsuAuthCode,
-  waitForOsuSlot,
 } from '../utils/osuTokenManager';
+import {
+  MIRROR_SEARCH_STATUSES,
+  searchCatboy,
+} from '../../api/_lib/mirrorCatalog';
 
 interface OnlineBeatmapCatalogProps {
   open: boolean;
@@ -48,12 +45,12 @@ type CatalogChart = {
   checksum: string;
   version?: string;
   filename?: string;
-  originalOsuFilename?: string;
-  chartRevisionId?: string;
+  originalOsuFilename?: string | undefined;
+  chartRevisionId?: string | undefined;
   name?: string;
   sourceChartId?: number;
   checksumAlgorithm?: string;
-  keyCount?: number;
+  keyCount?: number | undefined;
   starRating?: number;
 };
 
@@ -63,15 +60,28 @@ type CatalogSet = {
   title: string;
   artist: string;
   creator: string;
-  status?: string;
-  coverUrl?: string;
-  slimCoverUrl?: string;
+  status?: string | undefined;
+  coverUrl?: string | undefined;
+  slimCoverUrl?: string | undefined;
   charts?: CatalogChart[];
   difficulties?: CatalogChart[];
-  bpm?: number;
+  bpm?: number | undefined;
 };
 
-const SEARCH_STATUSES = ['ranked', 'loved', 'graveyard'] as const;
+/** One row of catalog search JSON (first-party API or direct mirror query). */
+type CatalogSearchRow = {
+  id?: string | undefined;
+  sourceSetId?: number | string | undefined;
+  title?: string;
+  artist?: string;
+  creator?: string;
+  status?: string | undefined;
+  coverUrl?: string | undefined;
+  slimCoverUrl?: string | undefined;
+  charts?: CatalogChart[];
+  bpm?: number | undefined;
+};
+
 const SEARCH_CATEGORIES = ['Any', 'Loved', 'Ranked', 'Graveyard'] as const;
 
 export default function OnlineBeatmapCatalog({
@@ -86,7 +96,8 @@ export default function OnlineBeatmapCatalog({
   const [searchTerm, setSearchTerm] = useState('');
   const [submittedSearchTerm, setSubmittedSearchTerm] = useState('');
   const [filterSearchTerm, setFilterSearchTerm] = useState('');
-  const [searchCategory, setSearchCategory] = useState<(typeof SEARCH_CATEGORIES)[number]>('Any');
+  const [searchCategory, setSearchCategory] = useState<(typeof SEARCH_CATEGORIES)[number]>('Ranked');
+  const [sortBy, setSortBy] = useState<'Title' | 'Artist' | 'Difficulty'>('Title');
   const [downloadingMapId, setDownloadingMapId] = useState<string | null>(null);
   const [downloadProgress, setDownloadProgress] = useState<{ loaded: number; total: number; percentage: number } | null>(null);
   const [downloadQueue, setDownloadQueue] = useState<CatalogSet[]>([]);
@@ -94,44 +105,16 @@ export default function OnlineBeatmapCatalog({
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
   const [importStatus, setImportStatus] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [osuConnected, setOsuConnected] = useState(false);
-  const [googleUser, setGoogleUser] = useState<AuthUser | null>(null);
-  const [googleAuthLoading, setGoogleAuthLoading] = useState(true);
-  const [byoClientId, setByoClientId] = useState('');
-  const [byoClientSecret, setByoClientSecret] = useState('');
-  const [byoBusy, setByoBusy] = useState(false);
-  const [showByo, setShowByo] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const authGeneration = useRef(0);
   const [expandedSetId, setExpandedSetId] = useState<string | null>(null);
-
-  const refreshAuthState = useCallback(async () => {
-    const generation = ++authGeneration.current;
-    setGoogleAuthLoading(true);
-    setOsuConnected(hasOsuConnection());
-    try {
-      const user = await fetchCurrentUser();
-      if (generation !== authGeneration.current) return;
-      setGoogleUser(user);
-    } catch (error) {
-      if (generation === authGeneration.current) {
-        setCatalogError(error instanceof Error ? error.message : 'Unable to load account state');
-      }
-    } finally {
-      if (generation === authGeneration.current) {
-        setGoogleAuthLoading(false);
-      }
-    }
-  }, []);
 
   useEffect(() => {
     if (!open) return;
     setIsLoading(false);
-    void refreshAuthState();
-  }, [open, refreshAuthState]);
+  }, [open]);
 
   useEffect(() => {
-    if (!open || !submittedSearchTerm.trim() || !osuConnected) {
+    if (!open || !submittedSearchTerm.trim()) {
       if (open && !submittedSearchTerm.trim()) {
         setMirrorManifest([]);
         setCatalogRequestState('idle');
@@ -149,44 +132,55 @@ export default function OnlineBeatmapCatalog({
       setCatalogError(null);
       setMirrorManifest([]);
       try {
-        const merged = new Map<number, CatalogSet>();
-        const statuses = searchCategory === 'Any'
-          ? SEARCH_STATUSES
-          : [searchCategory.toLowerCase() as (typeof SEARCH_STATUSES)[number]];
-        for (const status of statuses) {
-          if (controller.signal.aborted) return;
-          await waitForOsuSlot('api');
-          const accessToken = await getValidOsuAccessToken();
+        // Server searches catboy.best first, Nekoha fallback. No login needed.
+        // Bare `vite dev` serves no /api/* routes, and the mirrors can be
+        // down independently, so fall back to querying catboy.best directly
+        // from the browser when the first-party API is unreachable.
+        const status = searchCategory === 'Any' ? 'any' : searchCategory.toLowerCase();
+        let rows: CatalogSearchRow[] = [];
+        let apiError: string | null = null;
+        try {
           const response = await fetch(
             `/api/catalog/search?q=${encodeURIComponent(requestTerm)}&s=${status}`,
             {
-              headers: {
-                Accept: 'application/json',
-                Authorization: `Bearer ${accessToken}`,
-              },
+              headers: { Accept: 'application/json' },
               signal: controller.signal,
             },
           );
-          const result = await response.json().catch(() => ({ data: [] }));
-          if (!response.ok) throw new Error(result.error || 'osu! catalog search failed');
-          const rows = Array.isArray(result.data) ? result.data : [];
-          for (const item of rows) {
-            const sourceSetId = Number(item.sourceSetId);
-            if (!Number.isInteger(sourceSetId) || sourceSetId < 1) continue;
-            if (merged.has(sourceSetId)) continue;
-            merged.set(sourceSetId, {
-              id: item.id || `osuapi_${sourceSetId}`,
-              sourceSetId,
-              title: item.title || 'Unknown Title',
-              artist: item.artist || 'Unknown Artist',
-              creator: item.creator || 'Unknown Mapper',
-              status: item.status,
-              coverUrl: item.coverUrl,
-              slimCoverUrl: item.slimCoverUrl,
-              charts: Array.isArray(item.charts) ? item.charts : [],
-              bpm: item.bpm,
-            });
+          const result = await response.json().catch(() => null);
+          if (!response.ok) throw new Error((result && result.error) || 'Mirror catalog search failed');
+          rows = result && Array.isArray(result.data) ? result.data : [];
+        } catch (err) {
+          if (controller.signal.aborted) throw err;
+          apiError = err instanceof Error ? err.message : 'Mirror catalog search failed';
+          // Same search path as the API route: catboy serves its JSON with
+          // CORS `*`, so the browser can query it directly.
+          const statuses = searchCategory === 'Any'
+            ? [...MIRROR_SEARCH_STATUSES]
+            : [searchCategory.toLowerCase()];
+          try {
+            rows = await searchCatboy(requestTerm, new Set<string>(statuses));
+          } catch {
+            throw new Error(apiError);
           }
+        }
+        const merged = new Map<number, CatalogSet>();
+        for (const item of rows) {
+          const sourceSetId = Number(item.sourceSetId);
+          if (!Number.isInteger(sourceSetId) || sourceSetId < 1) continue;
+          if (merged.has(sourceSetId)) continue;
+          merged.set(sourceSetId, {
+            id: item.id || `osuapi_${sourceSetId}`,
+            sourceSetId,
+            title: item.title || 'Unknown Title',
+            artist: item.artist || 'Unknown Artist',
+            creator: item.creator || 'Unknown Mapper',
+            status: item.status,
+            coverUrl: item.coverUrl,
+            slimCoverUrl: item.slimCoverUrl,
+            charts: Array.isArray(item.charts) ? item.charts : [],
+            bpm: item.bpm,
+          });
         }
         if (controller.signal.aborted) return;
         setMirrorManifest(Array.from(merged.values()));
@@ -194,7 +188,7 @@ export default function OnlineBeatmapCatalog({
         if (controller.signal.aborted) return;
         console.warn('Unable to load online beatmap manifest.', err);
         setMirrorManifest([]);
-        setCatalogError(err instanceof Error ? err.message : 'osu! catalog search failed');
+        setCatalogError(err instanceof Error ? err.message : 'Mirror catalog search failed');
       } finally {
         if (controller.signal.aborted) return;
         setIsLoading(false);
@@ -204,7 +198,7 @@ export default function OnlineBeatmapCatalog({
 
     void fetchManifest();
     return () => controller.abort();
-  }, [open, submittedSearchTerm, searchCategory, osuConnected]);
+  }, [open, submittedSearchTerm, searchCategory]);
 
   useEffect(() => {
     if (!open || searchTerm === submittedSearchTerm) return;
@@ -220,107 +214,138 @@ export default function OnlineBeatmapCatalog({
 
   useEffect(() => {
     if (!open) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
-
-  const handleConnectOsu = () => {
-    void initiateOsuAuthCode(
-      () => {
-        setOsuConnected(true);
-        setCatalogError(null);
-      },
-      (msg) => setCatalogError(msg),
-    );
-  };
-
-  const handleByoConnect = async () => {
-    setByoBusy(true);
-    setCatalogError(null);
-    try {
-      await connectByoCredentials(byoClientId, byoClientSecret);
-      setOsuConnected(true);
-      setShowByo(false);
-      setByoClientSecret('');
-    } catch (err) {
-      setCatalogError(err instanceof Error ? err.message : 'BYO osu! connect failed');
-    } finally {
-      setByoBusy(false);
+    // Drop focus from any background control so Space/Enter can't re-trigger
+    // it while the beatmap listing is open (same pattern as SettingsDrawer).
+    const active = document.activeElement as HTMLElement | null;
+    if (active && !active.closest?.('[data-beatmap-listing], [role="dialog"]')) {
+      active.blur();
     }
-  };
-
-  const handleDisconnectOsu = () => {
-    clearOsuConnection();
-    setOsuConnected(false);
-    setMirrorManifest([]);
-    setSubmittedSearchTerm('');
-    setCatalogRequestState('idle');
-  };
+    // Text fields handle their own keys (Enter searches, Escape cancels).
+    // Capture-phase stopPropagation below would otherwise swallow those keys
+    // before React ever sees them, so leave them alone. Background listeners
+    // (Song Select, toolbar) already ignore typing targets on their own.
+    const isTextEditingTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      if (target.isContentEditable) return true;
+      const tag = target.tagName;
+      if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (tag === 'INPUT') {
+        const type = (target as HTMLInputElement).type;
+        return type === 'text' || type === 'search' || type === 'number';
+      }
+      return false;
+    };
+    const isInsideListing = (target: EventTarget | null) =>
+      target instanceof HTMLElement &&
+      Boolean(target.closest?.('[data-beatmap-listing], [role="dialog"]'));
+    // Keys the Song Select screen treats as global actions. While the listing
+    // is open these must stay confined to the listing and never leak behind.
+    const SONG_SELECT_KEYS = new Set([
+      'Enter',
+      ' ',
+      'ArrowUp',
+      'ArrowDown',
+      'ArrowLeft',
+      'ArrowRight',
+      'F3',
+      'F4',
+      'F6',
+    ]);
+    // The settings drawer stacks on top of the listing (backdrop z-[130] /
+    // drawer z-[140] over the listing panel z-[110]), so while it is open
+    // Escape belongs to settings: yield without closing the listing (a
+    // single Escape must not close both overlays at once). The drawer's
+    // own trap closes settings; the listing closes on the next Escape.
+    const isSettingsOnTop = () =>
+      typeof document !== 'undefined' &&
+      Boolean(document.querySelector('[data-settings-drawer]'));
+    // Capture-phase trap: runs before background window listeners (song
+    // select, toolbar) so they never see these keys.
+    const trap = (e: KeyboardEvent) => {
+      if (isTextEditingTarget(e.target)) {
+        // Let the search field handle typing/Enter. Escape still closes the
+        // listing without leaking to Song Select behind it.
+        if (e.key === 'Escape') {
+          if (isSettingsOnTop()) return;
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (isSettingsOnTop()) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+        return;
+      }
+      // Ctrl/Cmd chords owned by Song Select / toolbar (open settings,
+      // scroll-speed, listing toggle) must not fire behind the listing.
+      if (e.ctrlKey || e.metaKey) {
+        e.stopPropagation();
+        const k = e.key.toLowerCase();
+        if (k === 'o' || k === 'b' || e.key === '-' || e.key === '_' || e.key === '=' || e.key === '+') {
+          e.preventDefault();
+        }
+        return;
+      }
+      if (SONG_SELECT_KEYS.has(e.key)) {
+        // Always hide the key from background listeners.
+        e.stopPropagation();
+        if (!isInsideListing(e.target)) {
+          // Focus is still on the screen behind: swallow so Space/Enter can't
+          // trigger it. Native listing controls keep their default behavior.
+          e.preventDefault();
+        } else if (e.key.startsWith('F')) {
+          e.preventDefault();
+        }
+      }
+    };
+    // Also swallow Space/Enter keyup from a background focused button (native
+    // click activation happens on keyup for Space).
+    const trapKeyUp = (e: KeyboardEvent) => {
+      if (e.key !== ' ' && e.key !== 'Enter') return;
+      if (isTextEditingTarget(e.target)) return;
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest?.('[data-beatmap-listing], [role="dialog"]')) {
+        e.preventDefault();
+        e.stopPropagation();
+      } else {
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener('keydown', trap, true);
+    window.addEventListener('keyup', trapKeyUp, true);
+    return () => {
+      window.removeEventListener('keydown', trap, true);
+      window.removeEventListener('keyup', trapKeyUp, true);
+    };
+  }, [open, onClose]);
 
   const handleDownload = async (s: CatalogSet) => {
     const mirrorSetId = s.id;
     const mirrorSetTitle = s.title;
-    let workingSet = s;
-    let activationToken: string | null = null;
+    const workingSet = {
+      ...s,
+      difficulties: (s.charts || s.difficulties || []).map((chart) => ({
+        ...chart,
+        sourceChartId: chart.id,
+        checksum: chart.checksum.toLowerCase(),
+        chartRevisionId: `osuapi_${s.sourceSetId}_b${chart.id}_${chart.checksum.toLowerCase()}`,
+        name: chart.version || chart.name,
+        originalOsuFilename: chart.filename || chart.originalOsuFilename,
+        checksumAlgorithm: inferChecksumAlgorithm(chart.checksum),
+      })),
+    };
     let packageStaged = false;
-    const googleLinked = !!googleUser;
-    let catalogActivated = false;
 
     setDownloadingMapId(mirrorSetId);
     setDownloadProgress({ loaded: 0, total: 0, percentage: 0 });
-    setImportStatus({ type: 'ok', msg: googleLinked ? 'Registering map for online scores…' : 'Preparing local download…' });
+    setImportStatus({ type: 'ok', msg: 'Preparing local download…' });
 
     try {
       if (!s.sourceSetId) throw new Error('The result is missing its osu! beatmap set id.');
-
-      if (googleLinked) {
-        await waitForOsuSlot('api');
-        const accessToken = await getValidOsuAccessToken();
-        const registration = await fetch('/api/catalog/register-download', {
-          method: 'POST',
-          credentials: 'include',
-           headers: withCsrfHeaders({
-             'Content-Type': 'application/json',
-             Authorization: `Bearer ${accessToken}`,
-           }),
-          body: JSON.stringify({ beatmapsetId: s.sourceSetId }),
-        });
-        const registrationJson = await registration.json();
-        if (!registration.ok || !registrationJson.success) {
-          throw new Error(registrationJson.error || 'Catalog registration failed');
-        }
-        activationToken = typeof registrationJson.data.token === 'string' ? registrationJson.data.token : null;
-        catalogActivated = registrationJson.data.state === 'active';
-        workingSet = {
-          ...s,
-          id: registrationJson.data.cloudSetId,
-          difficulties: registrationJson.data.charts.map((chart: CatalogChart & { id: number }) => ({
-            ...chart,
-            sourceChartId: chart.id,
-            checksum: chart.checksum.toLowerCase(),
-            chartRevisionId: chart.chartRevisionId || `osuapi_${s.sourceSetId}_b${chart.id}_${chart.checksum.toLowerCase()}`,
-            name: chart.version || chart.name,
-            originalOsuFilename: chart.originalOsuFilename || chart.filename,
-            checksumAlgorithm: chart.checksumAlgorithm === 'sha256' || chart.checksum.length === 64 ? 'sha256' : 'md5',
-          })),
-        };
-      } else {
-        workingSet = {
-          ...s,
-          difficulties: (s.charts || []).map((chart) => ({
-            ...chart,
-            sourceChartId: chart.id,
-            checksum: chart.checksum.toLowerCase(),
-            chartRevisionId: `osuapi_${s.sourceSetId}_b${chart.id}_${chart.checksum.toLowerCase()}`,
-            name: chart.version || chart.name,
-            originalOsuFilename: chart.filename || chart.originalOsuFilename,
-            checksumAlgorithm: inferChecksumAlgorithm(chart.checksum),
-          })),
-        };
-      }
 
       const blob = await downloadBeatmapsetArchive(
         s.sourceSetId,
@@ -346,8 +371,9 @@ export default function OnlineBeatmapCatalog({
       const beatmapFiles: { name: string; content: string; raw: ArrayBuffer }[] = [];
 
       for (const name of fileNames) {
-        if (name.toLowerCase().endsWith('.osu') && !zip.files[name].dir) {
-          const raw = await extractZipEntry(zip.files[name], name, extractionBudget);
+        const zipEntry = zip.files[name];
+        if (zipEntry && name.toLowerCase().endsWith('.osu') && !zipEntry.dir) {
+          const raw = await extractZipEntry(zipEntry, name, extractionBudget);
           beatmapFiles.push({
             name,
             content: decodeBoundedUtf8(raw, `Beatmap file ${name}`),
@@ -391,10 +417,18 @@ export default function OnlineBeatmapCatalog({
         mapWithMeta.videoFilename = media.videoFilename;
         mapWithMeta.bgFilename = media.bgFilename;
         mapWithMeta.coverUrl = s.slimCoverUrl || s.coverUrl;
+        // Persist the mirror search result's rank status so song banners
+        // and the song info wedge show loved/graveyard correctly instead
+        // of defaulting every download to RANKED. sanitizeSavedBeatmap
+        // preserves this across IndexedDB round-trips.
+        const importedStatus = String(s.status || '').toLowerCase();
+        if (['ranked', 'approved', 'qualified', 'loved', 'graveyard', 'pending', 'wip'].includes(importedStatus)) {
+          mapWithMeta.rankStatus = importedStatus;
+        }
         mapWithMeta.originalContent = beatmapStr.content;
-        mapWithMeta.isServerMap = googleLinked && catalogActivated;
+        mapWithMeta.isServerMap = false;
         mapWithMeta.beatmapHash = computeBeatmapHash(parsedMap);
-        if (Number.isFinite(matchedDiff.starRating) && Number(matchedDiff.starRating) >= 0) {
+        if (Number.isFinite(matchedDiff.starRating) && Number(matchedDiff.starRating) > 0) {
           mapWithMeta.starRating = Number(matchedDiff.starRating);
           mapWithMeta.starRatingSource = 'osu-api-download';
         }
@@ -409,47 +443,22 @@ export default function OnlineBeatmapCatalog({
 
       if (importedCount === 0) throw new Error('No valid playable difficulties found inside.');
 
-      if (activationToken) {
-        const activation = await fetch('/api/catalog/activate-download', {
-          method: 'POST',
-          credentials: 'include',
-           headers: withCsrfHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({
-             cloudSetId: workingSet.id,
-             token: activationToken,
-          }),
-        });
-        const activationJson = await activation.json().catch(() => ({}));
-         if (activation.ok && activationJson.success && activationJson.data?.state === 'active') {
-           catalogActivated = true;
-           for (const importedMap of importedMaps) {
-             importedMap.isServerMap = true;
-           }
-         } else {
-           setImportStatus({ type: 'ok', msg: 'Mirror verification is pending; the map will remain local until it can be independently verified.' });
-         }
-      }
-
-       await onImportPackage(packageId, `${mirrorSetTitle}.osz`, blob, importedMaps);
-       saveCatalogSetMetadata({
-         sourceSetId: s.sourceSetId,
-         title: s.title,
-         artist: s.artist,
-         creator: s.creator,
-         slimCoverUrl: s.slimCoverUrl,
-       });
+      await onImportPackage(packageId, `${mirrorSetTitle}.osz`, blob, importedMaps);
+      saveCatalogSetMetadata({
+        sourceSetId: s.sourceSetId,
+        title: s.title,
+        artist: s.artist,
+        creator: s.creator,
+        slimCoverUrl: s.slimCoverUrl,
+      });
       packageStaged = true;
 
-       setImportStatus({
+      setImportStatus({
         type: 'ok',
-         msg: googleLinked && catalogActivated
-           ? `Successfully downloaded and activated "${mirrorSetTitle}"!`
-           : googleLinked
-             ? `Successfully downloaded "${mirrorSetTitle}" locally; online verification is still pending.`
-             : `Successfully downloaded "${mirrorSetTitle}" (local only — sign in with Google for online scores).`,
-       });
-       setDownloadNotice(`${mirrorSetTitle} has been downloaded.`);
-       window.setTimeout(() => setDownloadNotice(null), 6000);
+        msg: `Successfully downloaded "${mirrorSetTitle}"!`,
+      });
+      setDownloadNotice(`${mirrorSetTitle} has been downloaded.`);
+      window.setTimeout(() => setDownloadNotice(null), 6000);
     } catch (err: unknown) {
       console.error('Downloader error:', err instanceof Error ? err.message : String(err));
       if (packageStaged) {
@@ -483,14 +492,15 @@ export default function OnlineBeatmapCatalog({
   useEffect(() => {
     if (downloadingMapId || downloadQueueRef.current.length === 0) return;
     const [next, ...remaining] = downloadQueueRef.current;
+    if (!next) return;
     downloadQueueRef.current = remaining;
     setDownloadQueue(remaining);
     void handleDownload(next);
   }, [downloadQueue, downloadingMapId]);
 
   const filteredManifest = mirrorManifest.filter((s) => {
-    if (!filterSearchTerm) return true;
-    const q = filterSearchTerm.toLowerCase();
+    const q = filterSearchTerm.trim().toLowerCase();
+    if (!q) return true;
     return (
       (s.title || '').toLowerCase().includes(q) ||
       (s.artist || '').toLowerCase().includes(q) ||
@@ -498,34 +508,107 @@ export default function OnlineBeatmapCatalog({
     );
   });
 
+  const sortedManifest = [...filteredManifest].sort((a, b) => {
+    if (sortBy === 'Artist') return (a.artist || '').localeCompare(b.artist || '');
+    if (sortBy === 'Difficulty') {
+      const chartsA = a.charts || a.difficulties || [];
+      const chartsB = b.charts || b.difficulties || [];
+      const maxA = chartsA.reduce((m, c) => Math.max(m, Number(c.starRating ?? 0) || 0), 0);
+      const maxB = chartsB.reduce((m, c) => Math.max(m, Number(c.starRating ?? 0) || 0), 0);
+      if (maxB !== maxA) return maxB - maxA;
+      return (a.title || '').localeCompare(b.title || '');
+    }
+    return (a.title || '').localeCompare(b.title || '');
+  });
+
   const revealSet = (setId: string) => {
     setExpandedSetId((current) => current === setId ? null : setId);
   };
 
   const getDifficultyBadge = (rating: number) => {
-    if (rating < 2.0) return 'text-emerald-400 bg-emerald-500/15 border-emerald-500/30';
-    if (rating < 3.0) return 'text-cyan-400 bg-cyan-500/15 border-cyan-500/30';
-    if (rating < 4.0) return 'text-amber-400 bg-amber-500/15 border-amber-500/30';
-    if (rating < 5.0) return 'text-orange-400 bg-orange-500/15 border-orange-500/30';
-    if (rating < 6.5) return 'text-rose-400 bg-rose-500/15 border-rose-500/30';
-    return 'text-purple-400 bg-purple-500/15 border-purple-500/30';
+    if (rating < 2.0) return 'text-emerald-300 bg-emerald-500/20 border-emerald-400/30';
+    if (rating < 3.0) return 'text-cyan-300 bg-cyan-500/20 border-cyan-400/30';
+    if (rating < 4.0) return 'text-amber-300 bg-amber-500/20 border-amber-400/30';
+    if (rating < 5.0) return 'text-orange-300 bg-orange-500/20 border-orange-400/30';
+    if (rating < 6.5) return 'text-rose-300 bg-rose-500/20 border-rose-400/30';
+    return 'text-purple-300 bg-purple-500/20 border-purple-400/30';
   };
 
-  const statusStyle = (status?: string) => {
-    if (status === 'ranked') return 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 shadow-[0_0_10px_rgba(16,185,129,0.2)]';
-    if (status === 'loved') return 'bg-pink-500/20 text-pink-300 border border-pink-400/30 shadow-[0_0_10px_rgba(236,72,153,0.2)]';
-    return 'bg-slate-800/80 text-slate-300 border border-white/10';
+  const statusPillClass = (status?: string) => {
+    if (status === 'ranked') return 'lazer-status-pill is-ranked';
+    if (status === 'loved') return 'lazer-status-pill is-loved';
+    return 'lazer-status-pill is-graveyard';
+  };
+
+  const setMaxStars = (s: CatalogSet): number => {
+    const charts = s.charts || s.difficulties || [];
+    let max = 0;
+    for (const c of charts) {
+      const r = Number(c.starRating ?? 0);
+      if (Number.isFinite(r) && r > max) max = r;
+    }
+    return max;
+  };
+
+  // Lazer difficulty tick spectrum (green -> yellow -> orange -> red -> purple).
+  const diffTickColor = (index: number, filled: number): string => {
+    if (index >= filled) return 'rgba(255,255,255,0.18)';
+    const t = filled <= 1 ? 0 : index / (filled - 1);
+    if (t < 0.25) return '#88b300';
+    if (t < 0.45) return '#ffcc22';
+    if (t < 0.65) return '#ff9933';
+    if (t < 0.85) return '#ff4d6d';
+    return '#c77dff';
+  };
+
+  const DifficultyTicks = ({ stars }: { stars: number }) => {
+    const filled = Math.max(1, Math.min(10, Math.round(stars)));
+    return (
+      <span className="flex items-center gap-[2px]" aria-label={`${stars.toFixed(2)} stars`}>
+        {Array.from({ length: 10 }).map((_, i) => (
+          <span
+            key={i}
+            className="lazer-diff-dot"
+            style={{ background: diffTickColor(i, filled) }}
+          />
+        ))}
+      </span>
+    );
   };
 
   const headerDownloadMessage = importStatus?.msg
     || (downloadingMapId ? 'Downloading beatmap…' : downloadQueue.length > 0 ? `${downloadQueue.length} beatmap${downloadQueue.length === 1 ? '' : 's'} queued…` : null);
 
+  // ---- Lazer filter row: only selectable Categories (Any/Ranked/Loved/Graveyard).
+  // Sort row: Title / Artist / Difficulty only.
+  const SORT_WIRED: ('Title' | 'Artist' | 'Difficulty')[] = ['Title', 'Artist', 'Difficulty'];
+
+  const FilterMatrix = () => (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-start gap-2">
+        <span className="lazer-filter-label w-[92px] shrink-0 pt-[3px]">Categories</span>
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
+          {SEARCH_CATEGORIES.map((category) => (
+            <button
+              key={category}
+              type="button"
+              onClick={() => setSearchCategory(category)}
+              className={`lazer-filter-chip is-wired ${searchCategory === category ? 'is-selected' : ''}`}
+            >
+              {category}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
   const closedDownloadNotice = !open && downloadNotice ? (
     <motion.div
-      initial={{ opacity: 0, x: 24, scale: 0.95 }}
-      animate={{ opacity: 1, x: 0, scale: 1 }}
-      exit={{ opacity: 0, x: 24, scale: 0.95 }}
-      className="fixed right-4 top-4 z-[130] flex max-w-sm items-stretch overflow-hidden rounded-2xl border border-cyan-400/30 bg-[#071932]/95 text-white shadow-[0_15px_40px_rgba(0,0,0,0.6),0_0_25px_rgba(0,176,255,0.15)] backdrop-blur-xl"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed right-4 top-4 z-[165] flex max-w-sm items-stretch overflow-hidden rounded-2xl border border-white/15 bg-[#141522]/95 text-white shadow-[0_15px_40px_rgba(0,0,0,0.7),0_0_20px_rgba(255,204,34,0.1)] backdrop-blur-xl"
     >
       <div className="flex w-12 shrink-0 items-center justify-center border-r border-emerald-500/30 bg-emerald-500/20 text-emerald-400">
         <Check className="h-5 w-5" />
@@ -553,28 +636,29 @@ export default function OnlineBeatmapCatalog({
           <motion.div
             key="catalog-panel"
             ref={containerRef}
-            className="fixed inset-x-0 top-0 z-[110] w-full max-h-[85vh] md:max-h-[90vh] bg-gradient-to-b from-[#0b1426]/98 via-[#07101e]/98 to-[#050811]/98 border-b border-cyan-500/20 shadow-[0_25px_60px_rgba(0,0,0,0.85),0_0_40px_rgba(0,176,255,0.08)] backdrop-blur-2xl flex flex-col rounded-b-3xl overflow-hidden font-sans text-slate-200"
-            initial={{ y: '-100%', opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: '-100%', opacity: 0 }}
-            transition={{ duration: 0.25, ease: [0.25, 1, 0.5, 1] }}
-            style={{ willChange: 'transform, opacity' }}
+            data-beatmap-listing
+            role="dialog"
+            aria-label="beatmap listing"
+            className="lazer-listing-panel fixed z-[110] top-[40px] bottom-0 inset-x-2 lg:left-[102px] lg:right-[102px] flex flex-col overflow-hidden font-sans text-slate-200"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+            style={{ willChange: 'opacity' }}
           >
-            <div className="relative flex-none px-6 md:px-12 py-3.5 border-b border-white/[0.08] flex items-center justify-between bg-[#081326]/90 backdrop-blur-md">
-              <div className="flex items-center gap-3">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-500/10 text-cyan-300 shadow-[0_0_12px_rgba(0,176,255,0.2)]" aria-hidden="true">
-                  <Music2 className="h-4 w-4 stroke-[2.2]" />
-                </div>
-                <h1 className="text-lg font-black tracking-tight text-white flex items-center gap-2">
-                  Beatmap <span className="text-cyan-300">Listing</span>
-                </h1>
+            <div className="lazer-listing-topbar relative flex-none px-4 md:px-8 pt-4 pb-3 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <span className="text-slate-300" aria-hidden="true">
+                  <ListMusic className="h-6 w-6" />
+                </span>
+                <h1 className="lazer-listing-title">beatmap listing</h1>
               </div>
 
               {headerDownloadMessage && (
                 <motion.div
-                  initial={{ opacity: 0, y: -4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className={`pointer-events-none absolute left-1/2 top-1/2 flex w-[42%] -translate-x-1/2 -translate-y-1/2 flex-col items-stretch justify-center gap-1 truncate rounded-xl border px-3 py-2 text-center text-[10px] font-mono sm:text-xs shadow-lg backdrop-blur-md ${
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  className={`pointer-events-none absolute left-1/2 top-1/2 hidden w-[42%] -translate-x-1/2 -translate-y-1/2 flex-col items-stretch justify-center gap-1 truncate rounded-xl border px-3 py-2 text-center text-[10px] font-mono sm:flex sm:text-xs shadow-lg backdrop-blur-md ${
                     importStatus?.type !== 'err'
                       ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40 shadow-emerald-950/40'
                       : 'bg-rose-950/80 text-rose-300 border-rose-500/40 shadow-rose-950/40'
@@ -586,7 +670,7 @@ export default function OnlineBeatmapCatalog({
                   </div>
                   {downloadingMapId && downloadProgress && (
                     <div className="h-1 w-full overflow-hidden rounded-full bg-black/40">
-                      <div className="h-full bg-gradient-to-r from-emerald-400 to-teal-300 transition-[width] duration-200" style={{ width: `${downloadProgress.percentage}%` }} />
+                      <div className="h-full bg-gradient-to-r from-[#ffcc22] to-amber-300 transition-[width] duration-200 shadow-[0_0_8px_rgba(255,204,34,0.6)]" style={{ width: `${downloadProgress.percentage}%` }} />
                     </div>
                   )}
                 </motion.div>
@@ -594,79 +678,17 @@ export default function OnlineBeatmapCatalog({
 
               <button
                 onClick={onClose}
-                className="p-2 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/10 hover:border-cyan-400/30 text-slate-400 hover:text-white transition duration-150 cursor-pointer shadow-md"
-                title="Close catalog"
+                className="p-2 rounded-lg border border-white/10 bg-white/[0.04] hover:bg-white/10 text-slate-400 hover:text-white transition duration-150 cursor-pointer"
+                title="Close listing"
+                aria-label="Close listing"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            {!osuConnected ? (
-              <div className="flex-1 overflow-y-auto px-6 md:px-12 py-10">
-                <div className="max-w-xl mx-auto px-6 py-6 space-y-5 rounded-2xl border border-white/[0.08] bg-[#091426]/75 shadow-2xl backdrop-blur-md">
-                  <div>
-                    <h2 className="text-xl font-black uppercase tracking-wider text-white">Connect osu! to search</h2>
-                    <p className="text-xs text-slate-400 leading-relaxed mt-1.5">
-                      Search uses your personal osu! API token (1 request/second). Downloads use Catboy mirror (Mino),
-                      with osudl.org as fallback. Google sign-in is only required if you want online scores.
-                    </p>
-                  </div>
-                  {catalogError && (
-                    <div className="p-3.5 rounded-xl text-xs font-mono border bg-rose-950/30 text-rose-400 border-rose-500/30">
-                      {catalogError}
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleConnectOsu}
-                    className="w-full py-3.5 rounded-xl bg-pink-500/20 hover:bg-pink-500/30 border border-pink-400/40 text-pink-100 hover:text-white text-xs font-black uppercase tracking-widest transition-all shadow-[0_0_20px_rgba(236,72,153,0.15)] active:scale-[0.99] cursor-pointer"
-                  >
-                    Sign in with osu!
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowByo((v) => !v)}
-                    className="w-full py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-slate-300 hover:text-white text-[10px] font-mono uppercase tracking-wider transition flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <KeyRound className="h-3.5 w-3.5" />
-                    Advanced: use my own OAuth app
-                  </button>
-                  {showByo && (
-                    <div className="space-y-3 pt-3 border-t border-white/10">
-                      <p className="text-[10px] text-amber-300/90 leading-relaxed">
-                        Your Client Secret stays only in this browser (localStorage). XSS or a shared PC can leak it.
-                        Prefer Sign in with osu! when possible.
-                      </p>
-                      <input
-                        type="text"
-                        placeholder="Client ID"
-                        value={byoClientId}
-                        onChange={(e) => setByoClientId(e.target.value)}
-                        className="w-full px-3.5 py-2.5 bg-[#060e1c] border border-white/15 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 rounded-xl text-xs text-white placeholder-slate-500 transition-all outline-none"
-                      />
-                      <input
-                        type="password"
-                        placeholder="Client Secret"
-                        value={byoClientSecret}
-                        onChange={(e) => setByoClientSecret(e.target.value)}
-                        className="w-full px-3.5 py-2.5 bg-[#060e1c] border border-white/15 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 rounded-xl text-xs text-white placeholder-slate-500 transition-all outline-none"
-                      />
-                      <button
-                        type="button"
-                        disabled={byoBusy || !byoClientId.trim() || !byoClientSecret.trim()}
-                        onClick={() => void handleByoConnect()}
-                        className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 disabled:opacity-40 text-xs font-black uppercase tracking-widest text-white transition cursor-pointer"
-                      >
-                        {byoBusy ? 'Connecting…' : 'Save & connect'}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="relative flex-none px-6 md:px-12 py-4 border-b border-white/[0.06] bg-[#060e1c]/80 flex flex-col items-center gap-3">
-                  <div className="relative w-full md:w-[68%] lg:w-[64%]">
+            <>
+                <div className="relative flex-none px-4 md:px-8 pt-3 pb-4">
+                  <div className="lazer-listing-search relative flex items-center">
                     <input
                       type="text"
                       placeholder="type in keywords..."
@@ -678,7 +700,8 @@ export default function OnlineBeatmapCatalog({
                           setSubmittedSearchTerm(searchTerm);
                         }
                       }}
-                      className="w-full pl-4 pr-14 py-3 bg-[#0a1526]/90 border border-white/15 rounded-xl font-sans text-base font-bold text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400/80 focus:ring-2 focus:ring-cyan-400/25 transition-all shadow-[inset_0_2px_4px_rgba(0,0,0,0.4)]"
+                      aria-label="Search beatmaps"
+                      className="w-full bg-transparent pl-4 pr-12 py-2.5 font-sans text-sm text-white placeholder-[#8b909b] focus:outline-none"
                     />
                     <button
                       type="button"
@@ -686,77 +709,66 @@ export default function OnlineBeatmapCatalog({
                         setFilterSearchTerm(searchTerm);
                         setSubmittedSearchTerm(searchTerm);
                       }}
-                      className="absolute right-2 top-2 bottom-2 rounded-lg bg-cyan-500/15 hover:bg-cyan-400 text-cyan-300 hover:text-slate-950 px-3 transition-all flex items-center justify-center cursor-pointer shadow-sm"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-white hover:text-[#e967a1] transition-colors cursor-pointer"
                       title="Search"
+                      aria-label="Search"
                     >
                       <Search className="h-5 w-5" />
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-center gap-2 overflow-x-auto max-w-full text-xs font-medium py-0.5">
-                    <span className="mr-1 text-slate-300 font-bold uppercase text-[11px] tracking-wider font-mono">Categories:</span>
-                    {SEARCH_CATEGORIES.map((category) => {
-                      const active = searchCategory === category;
-                      return (
-                        <button
-                          key={category}
-                          onClick={() => setSearchCategory(category)}
-                          className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                            active
-                              ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 shadow-[0_0_12px_rgba(0,176,255,0.25)] font-bold'
-                              : 'bg-white/[0.04] text-slate-400 border border-white/5 hover:bg-white/[0.08] hover:text-slate-200'
-                          }`}
-                        >
-                          {category}
-                        </button>
-                      );
-                    })}
+                  <div className="mt-3">
+                    <FilterMatrix />
                   </div>
-                  <div className="absolute right-6 top-4 md:right-12 hidden sm:block">
-                    <button
-                      type="button"
-                      onClick={handleDisconnectOsu}
-                      className="flex h-[44px] items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 text-xs font-mono uppercase text-slate-300 hover:bg-rose-500/15 hover:text-rose-300 hover:border-rose-500/30 transition-all shrink-0 cursor-pointer"
-                      title="Disconnect osu!"
-                    >
-                      <LogOut className="h-3.5 w-3.5" />
-                      Logout
-                    </button>
-                  </div>
+
+                  {/* lazer wave divider */}
+                  <svg className="mt-3 block h-[10px] w-full text-black/40" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
+                    <path d="M0 6 Q 25 0 50 5 T 100 4" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                  </svg>
                 </div>
 
-                <div className="flex-1 overflow-y-auto px-4 md:px-8 py-6 min-h-0 bg-[#050913]/60">
+                <div className="lazer-listing-sortbar flex-none px-4 md:px-8 py-1.5 flex items-center gap-1 overflow-x-auto">
+                  <span className="lazer-filter-label shrink-0 mr-1">Sort by</span>
+                  {SORT_WIRED.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setSortBy(opt)}
+                      className={`lazer-sort-btn shrink-0 ${sortBy === opt ? 'is-selected' : ''}`}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                  <span className="ml-auto flex items-center gap-2 shrink-0 pl-2">
+                    <span className="text-slate-300" title="Grid view">
+                      <LayoutGrid className="h-4 w-4" />
+                    </span>
+                  </span>
+                </div>
+
+                <div className="flex-1 overflow-y-auto px-4 md:px-8 py-4 min-h-0">
                   {catalogError && (
-                    <div className="p-3.5 mb-5 rounded-xl text-xs font-mono border bg-rose-950/30 text-rose-300 border-rose-500/30 shadow-lg">
+                    <div className="p-3 mb-4 rounded-md text-xs font-mono border bg-rose-950/30 text-rose-300 border-rose-500/30">
                       {catalogError}
                     </div>
                   )}
-                  {!googleAuthLoading && !googleUser && (
-                    <div className="p-3 mb-4 rounded-xl text-[10px] font-mono border bg-amber-950/30 text-amber-200/90 border-amber-500/30 shadow-lg">
-                      Google not signed in — downloads stay local only (no online leaderboard activation).
-                    </div>
-                  )}
                   {isLoading ? (
-                    <div className="py-16 text-center text-slate-500">
-                      <Loader className="h-8 w-8 mx-auto mb-3 animate-spin text-cyan-400" />
-                      <p className="text-xs font-mono font-black uppercase tracking-widest text-white">
-                        Searching osu! (ranked → loved → graveyard)…
-                      </p>
+                    <div className="py-16 text-center">
+                      <Loader className="h-8 w-8 mx-auto mb-3 animate-spin text-slate-300" />
+                      <p className="lazer-listing-empty">Searching beatmaps…</p>
                     </div>
-                  ) : !filterSearchTerm.trim() ? (
-                    <div className="py-16 text-center text-slate-500">
-                      <Search className="h-10 w-10 mx-auto mb-3 text-slate-600" />
-                      <p className="text-lg font-mono font-black uppercase tracking-widest text-white">Search a song!</p>
-                      <p className="text-xs text-slate-400 font-sans mt-1">Enter a song title, artist, or mapper above</p>
+                  ) : !submittedSearchTerm.trim() ? (
+                    <div className="py-16 text-center">
+                      <p className="lazer-listing-empty">Type in keywords above to browse for new beatmaps.</p>
                     </div>
                   ) : catalogRequestState !== 'loaded' ? (
-                    <div className="py-16 text-center text-slate-500">
-                      <Loader className="h-8 w-8 mx-auto mb-3 animate-spin text-cyan-400" />
-                      <p className="text-xs font-mono font-black uppercase tracking-widest text-white">Searching beatmaps...</p>
+                    <div className="py-16 text-center">
+                      <Loader className="h-8 w-8 mx-auto mb-3 animate-spin text-slate-300" />
+                      <p className="lazer-listing-empty">Searching beatmaps…</p>
                     </div>
-                  ) : filteredManifest.length > 0 ? (
-                    <div className="grid grid-cols-1 xl:grid-cols-2 items-start gap-3 pb-6">
-                      {filteredManifest.map((s) => {
+                  ) : sortedManifest.length > 0 ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 items-start gap-3 pb-4">
+                      {sortedManifest.map((s) => {
                         const isDownloading = downloadingMapId === s.id;
                         const isQueued = downloadQueue.some((queued) => queued.id === s.id);
                         const isDownloaded = customMaps.some(
@@ -770,85 +782,79 @@ export default function OnlineBeatmapCatalog({
                         return (
                           <div
                             key={s.id}
-                            className={`border rounded-2xl overflow-hidden relative shadow-lg transition-all duration-200 group ${
-                              isDownloaded
-                                ? 'border-emerald-500/40 bg-[#071822]/80 hover:bg-[#0a2230]/90 shadow-[0_0_20px_rgba(16,185,129,0.08)]'
-                                : 'border-white/[0.08] bg-[#0a1528]/75 hover:bg-[#0e1e38]/90 hover:border-cyan-400/30 shadow-[0_8px_24px_rgba(0,0,0,0.4)] hover:shadow-[0_8px_30px_rgba(0,176,255,0.12)]'
-                            }`}
+                            className={`lazer-listing-card group ${expanded ? 'is-expanded' : ''}`}
                             onClick={() => revealSet(s.id)}
                           >
-                            <div className="flex gap-3 p-3 min-h-[118px] items-stretch cursor-pointer">
-                              <div className="h-[104px] w-[104px] shrink-0 self-center overflow-hidden rounded-xl bg-black/40 border border-white/10 shadow-inner">
-                                {s.coverUrl ? (
-                                  <img src={s.coverUrl} alt="" className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy" referrerPolicy="no-referrer" />
+                            <div className="flex gap-2.5 p-2.5 items-stretch cursor-pointer">
+                              <div className="h-14 w-20 shrink-0 self-center overflow-hidden rounded bg-black/40">
+                                {(s.slimCoverUrl || s.coverUrl) ? (
+                                  <img src={s.slimCoverUrl || s.coverUrl} alt="" className="h-full w-full object-cover" loading="lazy" referrerPolicy="no-referrer" />
                                 ) : (
                                   <div className="flex h-full w-full items-center justify-center">
-                                    <Music className="h-8 w-8 text-cyan-400/40" />
+                                    <Music className="h-6 w-6 text-white/30" />
                                   </div>
                                 )}
                               </div>
-                              <div className="flex-1 min-w-0 text-left py-1">
-                                <h4 className="font-black text-lg text-white leading-tight truncate group-hover:text-cyan-100 transition-colors">
+                              <div className="flex-1 min-w-0 text-left">
+                                <h4 className="font-semibold text-[14px] text-white leading-tight truncate">
                                   {s.title}
                                 </h4>
-                                <p className="text-xs text-cyan-300/80 font-bold truncate mt-1">
-                                  {s.artist}
+                                <p className="text-[12px] text-[#cfd3da] truncate">
+                                  by {s.artist}
                                 </p>
-                                <p className="text-xs text-slate-400 truncate mt-1">Mapped by <span className="text-slate-300 font-medium">{s.creator || 'Unknown'}</span></p>
-                                <div className="flex items-center gap-2 mt-3">
-                                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase font-mono ${statusStyle(s.status)}`}>
-                                    {s.status || 'graveyard'}
+                                <p className="text-[11px] text-[#9aa0ab] truncate">mapped by {s.creator || 'Unknown'}</p>
+                                <div className="flex items-center gap-1.5 mt-1.5">
+                                  <span className={statusPillClass(s.status)}>
+                                    {(s.status || 'graveyard').toUpperCase()}
                                   </span>
-                                  <span className="text-[10px] font-bold text-slate-400">
-                                    {charts.length} {charts.length === 1 ? 'difficulty' : 'difficulties'}
-                                  </span>
-                                  <ChevronDown className={`ml-auto h-4 w-4 text-slate-400 group-hover:text-cyan-300 transition-all ${expanded ? 'rotate-180 text-cyan-300' : ''}`} />
+                                  <DifficultyTicks stars={setMaxStars(s)} />
+                                  <ChevronDown className={`ml-auto h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${expanded ? 'rotate-180' : ''}`} />
                                 </div>
                               </div>
-                              <div className="shrink-0 self-center pl-1" onClick={(event) => event.stopPropagation()}>
+                              <div className="shrink-0 self-center" onClick={(event) => event.stopPropagation()}>
                                 {isDownloaded ? (
-                                  <div className="flex flex-col items-center gap-0.5 text-emerald-300 shrink-0 select-none bg-emerald-500/15 border border-emerald-400/30 px-3 py-2 rounded-xl shadow-[0_0_12px_rgba(16,185,129,0.2)]">
+                                  <div className="flex flex-col items-center gap-0.5 text-emerald-300 select-none bg-emerald-500/15 border border-emerald-400/30 px-2.5 py-1.5 rounded-md" title="Downloaded">
                                     <Check className="h-4 w-4 stroke-[2.5]" />
-                                    <span className="text-[8px] font-mono font-black uppercase tracking-wider">READY</span>
+                                    <span className="text-[8px] font-bold uppercase tracking-wider">READY</span>
                                   </div>
                                 ) : isDownloading ? (
-                                  <div className="flex flex-col items-center gap-1 text-cyan-300 shrink-0 bg-cyan-500/15 border border-cyan-400/30 px-3 py-2 rounded-xl animate-pulse shadow-[0_0_15px_rgba(0,176,255,0.2)]">
-                                    <Loader className="h-4 w-4 animate-spin text-cyan-400" />
-                                    <span className="text-[8px] font-mono uppercase font-black">{downloadProgress?.percentage || 0}%</span>
+                                  <div className="flex flex-col items-center gap-1 text-cyan-300 bg-cyan-500/10 border border-cyan-400/30 px-2.5 py-1.5 rounded-md animate-pulse" title="Downloading">
+                                    <Loader className="h-4 w-4 animate-spin" />
+                                    <span className="text-[8px] font-bold uppercase">{downloadProgress?.percentage || 0}%</span>
                                   </div>
                                 ) : isQueued ? (
-                                  <div className="flex flex-col items-center gap-1 rounded-xl border border-amber-400/30 bg-amber-500/15 px-3 py-2 text-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.2)]">
-                                    <Loader className="h-4 w-4 animate-spin text-amber-400" />
-                                    <span className="text-[8px] font-mono font-black uppercase tracking-wider">QUEUED</span>
+                                  <div className="flex flex-col items-center gap-1 rounded-md border border-white/15 bg-white/[0.06] px-2.5 py-1.5 text-slate-300" title="Queued">
+                                    <Loader className="h-4 w-4 animate-spin" />
+                                    <span className="text-[8px] font-bold uppercase tracking-wider">QUEUED</span>
                                   </div>
                                 ) : (
                                   <button
                                     onClick={() => enqueueDownload(s)}
-                                    className="p-3 bg-cyan-500/15 hover:bg-cyan-400 text-cyan-300 hover:text-slate-950 rounded-xl border border-cyan-400/30 hover:border-cyan-300 shadow-[0_0_15px_rgba(0,176,255,0.15)] hover:shadow-[0_0_20px_rgba(0,176,255,0.4)] transition-all duration-150 active:scale-95 flex items-center justify-center cursor-pointer"
-                                    title="Queue map pack"
+                                    className="p-2.5 bg-white/[0.07] hover:bg-[#00e5ff]/25 text-white rounded-md border border-white/15 hover:border-[#00e5ff]/50 transition-all duration-150 active:scale-95 flex items-center justify-center cursor-pointer"
+                                    title="Download map pack"
+                                    aria-label={`Download ${s.title}`}
                                   >
                                     <Download className="h-4 w-4 stroke-[2.2]" />
                                   </button>
                                 )}
                               </div>
                             </div>
-                            {isDownloaded && <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-400 shadow-[0_0_8px_rgba(16,185,129,0.6)]" />}
                             {isDownloading && downloadProgress && (
-                              <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/40">
-                                <div className="h-full bg-gradient-to-r from-cyan-400 to-sky-300 shadow-[0_0_8px_rgba(0,176,255,0.6)] transition-[width] duration-200" style={{ width: `${downloadProgress.percentage}%` }} />
+                              <div className="h-[3px] bg-black/40">
+                                <div className="h-full bg-[#00e5ff] transition-[width] duration-200" style={{ width: `${downloadProgress.percentage}%` }} />
                               </div>
                             )}
                             {expanded && (
-                              <div className="border-t border-white/[0.08] bg-black/30 px-3 py-3 grid grid-cols-1 sm:grid-cols-2 gap-2" onClick={(event) => event.stopPropagation()}>
+                              <div className="border-t border-white/10 bg-black/35 px-2.5 py-2.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5" onClick={(event) => event.stopPropagation()}>
                                 {charts.length > 0 ? charts.map((chart, index) => {
                                   const rating = Number(chart.starRating ?? 0);
                                   return (
-                                    <div key={`${chart.id}-${index}`} className="flex items-center justify-between gap-2 rounded-xl bg-[#060f1e]/80 border border-white/[0.06] hover:border-cyan-500/20 px-3 py-2 text-xs text-slate-200 transition-colors">
+                                    <div key={`${chart.id}-${index}`} className="flex items-center justify-between gap-2 rounded bg-white/[0.05] border border-white/10 hover:border-[#00e5ff]/50 px-2.5 py-1.5 text-xs text-slate-200 transition-colors">
                                       <span className="truncate">
-                                        <b className="text-cyan-300 font-mono font-bold mr-1">{chart.keyCount ? `${chart.keyCount}K` : ''}</b>
+                                        <b className="text-white font-bold mr-1">{chart.keyCount ? `${chart.keyCount}K` : ''}</b>
                                         {chart.version || chart.name || 'Unknown'}
                                       </span>
-                                      <span className={`shrink-0 rounded-md px-2 py-0.5 font-mono font-bold text-[10px] border uppercase ${getDifficultyBadge(rating)}`}>
+                                      <span className={`shrink-0 rounded px-1.5 py-0.5 font-mono font-bold text-[10px] border ${getDifficultyBadge(rating)}`}>
                                         ★ {rating.toFixed(2)}
                                       </span>
                                     </div>
@@ -862,26 +868,13 @@ export default function OnlineBeatmapCatalog({
                         );
                       })}
                     </div>
-                  ) : mirrorManifest.length === 0 ? (
-                    <div className="bg-[#091426]/60 border border-white/[0.08] py-16 px-8 rounded-2xl flex flex-col items-center justify-center text-center text-slate-500 max-w-md mx-auto shadow-2xl backdrop-blur-md">
-                      <Info className="h-10 w-10 mb-3 text-slate-600" />
-                      <p className="text-xs font-sans font-black tracking-widest uppercase text-white">No maps found</p>
-                      <p className="text-[10px] text-slate-400 font-mono max-w-xs mt-1 leading-relaxed uppercase">
-                        Try a different song title, artist, or mapper
-                      </p>
-                    </div>
                   ) : (
-                    <div className="py-16 px-8 flex flex-col items-center justify-center text-center text-slate-500 max-w-md mx-auto">
-                      <Info className="h-10 w-10 mb-3 text-slate-600" />
-                      <p className="text-base font-sans font-black tracking-widest uppercase text-white">No matching beatmaps</p>
-                      <p className="text-sm text-slate-400 font-sans max-w-xs mt-2 leading-relaxed">
-                        Try a different song title, artist, or mapper
-                      </p>
+                    <div className="py-16 px-8 flex flex-col items-center justify-center text-center">
+                      <p className="lazer-listing-empty">… nope, nothing found.</p>
                     </div>
                   )}
                 </div>
               </>
-            )}
           </motion.div>
         </>
       )}

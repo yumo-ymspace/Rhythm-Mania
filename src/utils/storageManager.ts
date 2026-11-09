@@ -10,11 +10,13 @@
  * from: https://github.com/yumo-ymspace/RhythmMania
  */
 
-import { Beatmap, CloudBeatmapSource, HitObject, TimingControlPoint } from '../types';
+import { type Beatmap, type HitObject, type TimingControlPoint } from '../types';
 import { AssetLifecycleManager, getMediaCacheKey } from './assetLifecycle';
+import { sanitizeStoredSkin, type StoredSkin } from './skinImport';
 import { TempMemoryCache } from './tempMemoryCache';
 import {
   isSafeAssetUrl,
+  isTrustedCatalogCoverUrl,
   MAX_BEATMAP_NOTES,
   MAX_BEATMAP_TIMING_POINTS,
   MAX_COMPRESSED_SIZE_BYTES,
@@ -22,27 +24,17 @@ import {
   MAX_OSU_TEXT_BYTES,
 } from './securityLimits';
 
+// Beatmap plus the storage-only fields IndexedDB keeps alongside a chart.
+// Identity, checksum, package, and rating fields live on BeatmapMetadata.
 export interface SavedBeatmap extends Beatmap {
-  packageId?: string;
-  parentPackageId?: string;
-  audioFilename?: string;
-  videoFilename?: string | null;
-  bgFilename?: string | null;
-  originalContent?: string;
-  isServerMap?: boolean;
-  cloudSetId?: string;
-  chartRevisionId?: string;
-  source?: CloudBeatmapSource;
-  sourceSetId?: number;
-  sourceChartId?: number;
-  originalOsuFilename?: string;
-  checksum?: string;
-  checksumAlgorithm?: 'md5' | 'sha256';
-  importedAt?: number; // epoch ms when first saved locally; used by "Date Added" sort
-  starRating?: number;
-  starRatingSource?: 'osu-api-download' | 'chart-content' | 'legacy-fallback';
-  starRatingVersion?: number;
-  isCached?: boolean;
+  audioFilename?: string | undefined;
+  videoFilename?: string | null | undefined;
+  bgFilename?: string | null | undefined;
+  originalContent?: string | undefined;
+  cloudSetId?: string | undefined;
+  source?: 'osuapi' | undefined;
+  originalOsuFilename?: string | undefined;
+  importedAt?: number | undefined; // epoch ms when first saved locally; used by "Date Added" sort
 }
 
 export interface PackageRecord {
@@ -66,6 +58,17 @@ function safeString(value: unknown, maxLength: number, fallback = ''): string {
   return typeof value === 'string' && value.length <= maxLength ? value : fallback;
 }
 
+/**
+ * Byte-aware text guard for .osu content: the budget is UTF-8 bytes
+ * (MAX_OSU_TEXT_BYTES), not JS char count. Checks char length first as a
+ * cheap prefilter, then the encoded byte length, so multi-byte content is
+ * measured consistently in one place.
+ */
+function safeBoundedText(value: unknown, maxBytes: number): string {
+  if (typeof value !== 'string' || value.length > maxBytes) return '';
+  return new TextEncoder().encode(value).byteLength > maxBytes ? '' : value;
+}
+
 function safeMediaUrl(value: unknown): string {
   if (typeof value !== 'string' || value.length > MAX_MEDIA_URL_LENGTH) return '';
   return !value || isSafeAssetUrl(value) ? value : '';
@@ -75,16 +78,16 @@ function safeCoverUrl(value: unknown): string | undefined {
   if (typeof value !== 'string' || value.length > MAX_MEDIA_URL_LENGTH) return undefined;
   const trimmed = value.trim();
   if (!trimmed) return undefined;
-  if (isSafeAssetUrl(trimmed)) return trimmed;
-  try {
-    const url = new URL(trimmed);
-    if (url.protocol === 'https:' && (url.hostname === 'assets.ppy.sh' || url.hostname.endsWith('.ppy.sh')) && url.pathname.startsWith('/beatmaps/')) {
-      return trimmed;
-    }
-  } catch {
-    return undefined;
-  }
+  if (isSafeAssetUrl(trimmed) || isTrustedCatalogCoverUrl(trimmed)) return trimmed;
   return undefined;
+}
+
+function isQuotaError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const name = (err as { name?: unknown }).name;
+  if (name === 'QuotaExceededError') return true;
+  // Legacy DOMException numeric code for quota errors.
+  return (err as { code?: unknown }).code === 22;
 }
 
 function isPackageRecord(value: unknown, expectedId: string): value is PackageRecord {
@@ -147,15 +150,18 @@ function sanitizeHitObject(value: unknown, index: number, keyCount: number): Hit
 /** Runtime guard for records read from IndexedDB or legacy localStorage. */
 export function sanitizeSavedBeatmap(raw: unknown): SavedBeatmap | null {
   if (!isRecord(raw)) return null;
-  const keyCount = finiteNumber(raw.keyCount, 2, 9);
+  const keyCount = finiteNumber(raw.keyCount, 1, 10);
   const duration = finiteNumber(raw.duration, 0, 10000000);
   const bpm = finiteNumber(raw.bpm, 0.01, 10000);
-  const hpDrainRate = finiteNumber(raw.hpDrainRate, 0, 10);
+  const healthDrainRate = finiteNumber(raw.healthDrainRate !== undefined ? raw.healthDrainRate : raw.hpDrainRate, 0, 10);
   const overallDifficulty = finiteNumber(raw.overallDifficulty, 0, 10);
+  const approachRateParsed = raw.approachRate === undefined ? undefined : finiteNumber(raw.approachRate, 0, 10);
+  if (raw.approachRate !== undefined && approachRateParsed === null) return null;
   const sliderMultiplier = finiteNumber(raw.sliderMultiplier, 0.001, 10);
-  if (keyCount === null || duration === null || bpm === null || hpDrainRate === null || overallDifficulty === null || sliderMultiplier === null ||
+  if (keyCount === null || duration === null || bpm === null || healthDrainRate === null || overallDifficulty === null || sliderMultiplier === null ||
       !Number.isInteger(keyCount) || !Array.isArray(raw.notes) || raw.notes.length > MAX_BEATMAP_NOTES ||
       !Array.isArray(raw.timingPoints) || raw.timingPoints.length > MAX_BEATMAP_TIMING_POINTS) return null;
+  const approachRate = approachRateParsed ?? overallDifficulty;
 
   const notes: HitObject[] = [];
   for (let i = 0; i < raw.notes.length; i++) {
@@ -168,9 +174,9 @@ export function sanitizeSavedBeatmap(raw: unknown): SavedBeatmap | null {
     if (!isRecord(point)) return null;
     const timeMs = finiteNumber(point.timeMs, -1000000, 10000000);
     const beatLength = finiteNumber(point.beatLength, -600000, 600000);
-    const svMultiplier = finiteNumber(point.svMultiplier, -1000, 1000);
-    if (timeMs === null || beatLength === null || beatLength === 0 || svMultiplier === null || typeof point.uninherited !== 'boolean') return null;
-    timingPoints.push({ timeMs, beatLength, uninherited: point.uninherited, svMultiplier });
+    const scrollVelocityMultiplier = finiteNumber(point.scrollVelocityMultiplier !== undefined ? point.scrollVelocityMultiplier : point.svMultiplier, -1000, 1000);
+    if (timeMs === null || beatLength === null || beatLength === 0 || scrollVelocityMultiplier === null || typeof point.uninherited !== 'boolean') return null;
+    timingPoints.push({ timeMs, beatLength, uninherited: point.uninherited, scrollVelocityMultiplier });
   }
   const mode = raw.mode === undefined ? 3 : finiteNumber(raw.mode, 3, 3);
   if (mode === null || !Number.isInteger(keyCount)) return null;
@@ -192,8 +198,8 @@ export function sanitizeSavedBeatmap(raw: unknown): SavedBeatmap | null {
     if (!isRecord(raw.hitSoundUrls) || Object.keys(raw.hitSoundUrls).length > 100) return null;
     for (const [name, url] of Object.entries(raw.hitSoundUrls)) hitSoundUrls[safeString(name, 512)] = safeMediaUrl(url);
   }
-  const originalContent = raw.originalContent === undefined ? undefined : safeString(raw.originalContent, MAX_OSU_TEXT_BYTES);
-  if (raw.originalContent !== undefined && (originalContent === '' || new TextEncoder().encode(originalContent).byteLength > MAX_OSU_TEXT_BYTES)) return null;
+  const originalContent = raw.originalContent === undefined ? undefined : safeBoundedText(raw.originalContent, MAX_OSU_TEXT_BYTES);
+  if (raw.originalContent !== undefined && originalContent === '') return null;
   const starRating = raw.starRating === undefined ? undefined : finiteNumber(raw.starRating, 0, 20);
   if (raw.starRating !== undefined && starRating === null) return null;
   const starRatingSource = raw.starRatingSource === 'osu-api-download' || raw.starRatingSource === 'chart-content' || raw.starRatingSource === 'legacy-fallback'
@@ -218,6 +224,15 @@ export function sanitizeSavedBeatmap(raw: unknown): SavedBeatmap | null {
     }
   }
   const coverUrl = safeCoverUrl(raw.coverUrl) || (sourceSetId ? `https://assets.ppy.sh/beatmaps/${sourceSetId}/covers/slimcover@2x.jpg` : undefined);
+  // Rank status is written at catalog-download time (OnlineBeatmapCatalog);
+  // the allowlist must preserve it or every reload would drop it and the
+  // song banners would fall back to LOCAL. Source truth is kept verbatim
+  // (approved/qualified included); display mapping lives in the resolver.
+  const rankStatusRaw = typeof raw.rankStatus === 'string' ? raw.rankStatus.toLowerCase().slice(0, 16) : undefined;
+  const rankStatus = rankStatusRaw === 'ranked' || rankStatusRaw === 'approved' || rankStatusRaw === 'qualified'
+    || rankStatusRaw === 'loved' || rankStatusRaw === 'graveyard' || rankStatusRaw === 'pending' || rankStatusRaw === 'wip'
+    ? rankStatusRaw
+    : undefined;
   const result: SavedBeatmap = {
     id: safeString(raw.id, 300),
     title: safeString(raw.title, 300, 'Unknown Title'),
@@ -228,8 +243,9 @@ export function sanitizeSavedBeatmap(raw: unknown): SavedBeatmap | null {
     keyCount,
     duration,
     notes,
-    hpDrainRate,
+    healthDrainRate,
     overallDifficulty,
+    approachRate,
     timingPoints,
     sliderMultiplier,
     baseBeatLength: baseBeatLength ?? undefined,
@@ -242,9 +258,9 @@ export function sanitizeSavedBeatmap(raw: unknown): SavedBeatmap | null {
     videoStartTime: raw.videoStartTime === undefined ? undefined : finiteNumber(raw.videoStartTime, -1000000, 10000000) ?? undefined,
     previewTime: raw.previewTime === undefined ? undefined : finiteNumber(raw.previewTime, -1, 10000000) ?? undefined,
     mode: 3,
-    catalogSetId: typeof raw.catalogSetId === 'string' || raw.catalogSetId === null ? raw.catalogSetId : null,
+        catalogSetId: typeof raw.catalogSetId === 'string' || raw.catalogSetId === null ? raw.catalogSetId : null,
     catalogMapId: typeof raw.catalogMapId === 'string' || raw.catalogMapId === null ? raw.catalogMapId : null,
-    beatmapHash: safeString(raw.beatmapHash, 256) || undefined,
+    rankStatus,    beatmapHash: safeString(raw.beatmapHash, 256) || undefined,
     isServerMap: Boolean(raw.isServerMap),
     chartRevisionId: typeof raw.chartRevisionId === 'string' ? raw.chartRevisionId : undefined,
     checksum: safeString(raw.checksum, 128) || undefined,
@@ -271,25 +287,83 @@ export function sanitizeSavedBeatmap(raw: unknown): SavedBeatmap | null {
 }
 
 const DB_NAME = 'RhythmManiaDB';
-const DB_VERSION = 5;
+const DB_VERSION = 7;
+
+/**
+ * Persistent cross-session background-art cache (IndexedDB `backgrounds`
+ * store). Blob URLs are memory-only and die with the tab, so without this
+ * every session re-decompresses each .osz to show song art. This store keeps
+ * the extracted image bytes (keyed by package + image filename, so sibling
+ * diffs sharing one art file store it once) with an LRU cap.
+ *
+ * Why not localStorage or an unlimited memory cache: localStorage is
+ * synchronous, string-only, and capped around ~5MB total (a single song
+ * backdrop can exceed that); an unbounded blob-URL cache grows RSS without
+ * limit and eventually crashes the renderer. IndexedDB is async, binary,
+ * and quota-managed by the browser.
+ */
+export const MAX_PERSISTED_BG_BYTES = 20 * 1024 * 1024;
+export const MAX_PERSISTED_BGS = 200;
+
+const PERSISTED_BG_MIMES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/bmp',
+]);
+
+export interface CachedBackground {
+  data: ArrayBuffer;
+  mime: string;
+}
+
+/**
+ * Stable persistent key for extracted art. Filenames are lowercased and
+ * reduced to their basename so `BG/Foo.PNG` and `foo.png` share one entry.
+ * Returns null for unusable inputs (callers then skip persistence).
+ */
+export function buildBackgroundCacheKey(packageId: string, filename: string): string | null {
+  if (!packageId || packageId.length > 300 || !filename) return null;
+  const base = filename.split(/[/\\]/).pop() || '';
+  const normalized = base.toLowerCase();
+  if (!normalized || normalized.length > 512 || normalized === '.' || normalized === '..') return null;
+  return `bg:${packageId}:${normalized}`;
+}
+
+/** Runtime guard for `backgrounds` records read from IndexedDB. */
+export function sanitizeCachedBackgroundRecord(raw: unknown, expectedKey?: string): CachedBackground | null {
+  if (!isRecord(raw)) return null;
+  if (typeof raw.key !== 'string' || raw.key.length > 400) return null;
+  if (expectedKey !== undefined && raw.key !== expectedKey) return null;
+  if (!(raw.data instanceof ArrayBuffer)) return null;
+  if (raw.data.byteLength === 0 || raw.data.byteLength > MAX_PERSISTED_BG_BYTES) return null;
+  if (typeof raw.mime !== 'string' || !PERSISTED_BG_MIMES.has(raw.mime)) return null;
+  return { data: raw.data, mime: raw.mime };
+}
 
 class SimpleBlobCache {
   private cache = new Map<string, { audioUrl: string; videoUrl: string; bgUrl: string; hitSoundUrls: Record<string, string> }>();
   private order: string[] = [];
 
-  constructor(private capacity = 8) {}
+  private readonly capacity: number;
+
+  constructor(capacity = 8) {
+    this.capacity = capacity;
+  }
 
   public get(id: string) {
     const key = getMediaCacheKey(id);
-    if (!this.cache.has(key)) return null;
+    const hit = this.cache.get(key);
+    if (!hit) return null;
     this.order = this.order.filter(k => k !== key).concat(key);
-    return this.cache.get(key)!;
+    return hit;
   }
 
   public put(id: string, urls: { audioUrl: string; videoUrl: string; bgUrl: string; hitSoundUrls?: Record<string, string> }) {
     const key = getMediaCacheKey(id);
-    if (this.cache.has(key)) {
-      const prev = this.cache.get(key)!;
+    const prev = this.cache.get(key);
+    if (prev) {
       // Revoke replaced URLs that are no longer referenced
       if (prev.audioUrl && prev.audioUrl !== urls.audioUrl) AssetLifecycleManager.releaseSpecific(prev.audioUrl);
       if (prev.videoUrl && prev.videoUrl !== urls.videoUrl) AssetLifecycleManager.releaseSpecific(prev.videoUrl);
@@ -329,7 +403,10 @@ class SimpleBlobCache {
 class StorageManager {
   private db: IDBDatabase | null = null;
   private initPromise: Promise<IDBDatabase> | null = null;
-  public lruMediaCache = new SimpleBlobCache(3);
+  // Holds unpacked audio/video/background blob URLs. Sized for the selected
+  // chart plus preloaded neighbour backgrounds so switching songs in Song
+  // Select does not re-unzip the .osz from IndexedDB every time.
+  public lruMediaCache = new SimpleBlobCache(12);
 
   constructor() {
     // Keep pure sanitizers and replay helpers importable in Node/test contexts.
@@ -354,6 +431,17 @@ class StorageManager {
         const d = request.result;
         if (!d.objectStoreNames.contains('beatmaps')) d.createObjectStore('beatmaps', { keyPath: 'id' });
         if (!d.objectStoreNames.contains('packages')) d.createObjectStore('packages', { keyPath: 'id' });
+        if (!d.objectStoreNames.contains('skins')) d.createObjectStore('skins', { keyPath: 'id' });
+        if (!d.objectStoreNames.contains('backgrounds')) {
+          const store = d.createObjectStore('backgrounds', { keyPath: 'key' });
+          store.createIndex('updatedAt', 'updatedAt', { unique: false });
+        } else {
+          // Defensive: a v6 database should always carry the recency index.
+          const store = request.transaction?.objectStore('backgrounds');
+          if (store && !store.indexNames.contains('updatedAt')) {
+            store.createIndex('updatedAt', 'updatedAt', { unique: false });
+          }
+        }
       };
     });
   }
@@ -405,8 +493,15 @@ class StorageManager {
     if (!id || id.length > 300 || !name || name.length > 512 || !(zipBlob instanceof Blob) || zipBlob.size > MAX_COMPRESSED_SIZE_BYTES) {
       throw new Error('Security Exception: Invalid or oversized beatmap package.');
     }
-    const records = beatmaps.map(sanitizeSavedBeatmap);
-    if (records.some(record => record === null) || records.length !== beatmaps.length || records.length === 0) {
+    const records: SavedBeatmap[] = [];
+    for (const beatmap of beatmaps) {
+      const record = sanitizeSavedBeatmap(beatmap);
+      if (!record) {
+        throw new Error('Security Exception: Invalid beatmap package contents.');
+      }
+      records.push(record);
+    }
+    if (records.length === 0) {
       throw new Error('Security Exception: Invalid beatmap package contents.');
     }
     const arrayBuffer = await zipBlob.arrayBuffer();
@@ -414,7 +509,7 @@ class StorageManager {
     await new Promise<void>((resolve, reject) => {
       const tx = database.transaction(['packages', 'beatmaps'], 'readwrite');
       tx.objectStore('packages').put({ id, name, zipData: arrayBuffer.slice(0) });
-      for (const record of records) tx.objectStore('beatmaps').put({ ...record!, importedAt: record!.importedAt ?? Date.now() });
+      for (const record of records) tx.objectStore('beatmaps').put({ ...record, importedAt: record.importedAt ?? Date.now() });
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error || new Error('Failed to stage beatmap package.'));
       tx.onabort = () => reject(tx.error || new Error('Beatmap package transaction aborted.'));
@@ -453,12 +548,174 @@ class StorageManager {
       req.onsuccess = () => {
         const record: unknown = req.result;
         if (isPackageRecord(record, id)) {
-          resolve(new Blob([record.zipData!], { type: 'application/octet-stream' }));
+          const zipData = record.zipData;
+          resolve(zipData ? new Blob([zipData], { type: 'application/octet-stream' }) : null);
         } else {
           resolve(null);
         }
       };
       req.onerror = () => reject(req.error);
+    });
+  }
+
+  /**
+   * Read previously extracted background art. Returns null on miss or on any
+   * invalid record (hostile/legacy IndexedDB data must never reach the DOM).
+   */
+  public async getCachedBackground(key: string): Promise<CachedBackground | null> {
+    if (!key || key.length > 400) return null;
+    const database = await this.getDB();
+    const raw: unknown = await new Promise((resolve, reject) => {
+      const tx = database.transaction('backgrounds', 'readonly');
+      const req = tx.objectStore('backgrounds').get(key);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    const clean = sanitizeCachedBackgroundRecord(raw, key);
+    if (!clean) return null;
+    // Touch recency for LRU (best-effort; a missing store on old profiles
+    // simply resolves without the touch).
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = database.transaction('backgrounds', 'readwrite');
+        const store = tx.objectStore('backgrounds');
+        const getReq = store.get(key);
+        getReq.onsuccess = () => {
+          const record = getReq.result;
+          if (isRecord(record)) store.put({ ...record, updatedAt: Date.now() });
+          resolve();
+        };
+        getReq.onerror = () => reject(getReq.error);
+      });
+    } catch {
+      // Recency touch is optional; the cached bytes above are still valid.
+    }
+    return clean;
+  }
+
+  /**
+   * Persist extracted background art for cross-session reuse. Validates and
+   * bounds everything (per-image bytes, total entry count via LRU eviction)
+   * and degrades silently on quota errors so caching never breaks playback.
+   */
+  public async putCachedBackground(key: string, data: ArrayBuffer, mime: string): Promise<void> {
+    if (!key || key.length > 400) return;
+    if (!(data instanceof ArrayBuffer)) return;
+    if (data.byteLength === 0 || data.byteLength > MAX_PERSISTED_BG_BYTES) return;
+    if (!mime || !PERSISTED_BG_MIMES.has(mime)) return;
+    const database = await this.getDB();
+    const record = { key, data: data.slice(0), mime, updatedAt: Date.now() };
+    const putOnce = (): Promise<void> => new Promise((resolve, reject) => {
+      const tx = database.transaction('backgrounds', 'readwrite');
+      tx.objectStore('backgrounds').put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('Failed to cache background.'));
+      tx.onabort = () => reject(tx.error || new Error('Background cache transaction aborted.'));
+    });
+    try {
+      await putOnce();
+    } catch (err) {
+      // On quota pressure, drop the oldest half and retry once; if storage
+      // is still unavailable, give up silently — playback never depends on
+      // this cache.
+      if (!isQuotaError(err)) return;
+      try {
+        await this.evictOldestBackgrounds(Math.ceil(MAX_PERSISTED_BGS / 2));
+        await putOnce();
+      } catch {
+        return;
+      }
+    }
+    try {
+      const count = await new Promise<number>((resolve, reject) => {
+        const tx = database.transaction('backgrounds', 'readonly');
+        const req = tx.objectStore('backgrounds').count();
+        req.onsuccess = () => resolve(Number(req.result) || 0);
+        req.onerror = () => reject(req.error);
+      });
+      if (count > MAX_PERSISTED_BGS) {
+        await this.evictOldestBackgrounds(count - MAX_PERSISTED_BGS);
+      }
+    } catch {
+      // Cap enforcement is best-effort.
+    }
+  }
+
+  /**
+   * Drop all persisted art for a package (called when its last beatmap is
+   * deleted). Best-effort: failures resolve silently.
+   */
+  public async deleteCachedBackgroundsForPackage(packageId: string): Promise<void> {
+    if (!packageId || packageId.length > 300 || typeof window === 'undefined' || !window.indexedDB) return;
+    try {
+      const database = await this.getDB();
+      await new Promise<void>((resolve, reject) => {
+        const tx = database.transaction('backgrounds', 'readwrite');
+        const store = tx.objectStore('backgrounds');
+        const prefix = `bg:${packageId}:`;
+        // ':' (0x3A) is followed by ';' (0x3B): bounds all keys with prefix.
+        const range = window.IDBKeyRange.bound(prefix, `bg:${packageId};`, false, true);
+        const req = store.delete(range);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error || new Error('Background cleanup failed.'));
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error || new Error('Background cleanup failed.'));
+      });
+    } catch {
+      // Cleanup is optional; stale entries age out via the LRU cap.
+    }
+  }
+
+  private async evictOldestBackgrounds(count: number): Promise<void> {
+    if (!Number.isInteger(count) || count <= 0) return;
+    const database = await this.getDB();
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const done = () => {
+        if (!settled) {
+          settled = true;
+          resolve();
+        }
+      };
+      try {
+        const tx = database.transaction('backgrounds', 'readwrite');
+        const store = tx.objectStore('backgrounds');
+        let index;
+        try {
+          index = store.index('updatedAt');
+        } catch {
+          // No recency index (unexpected) — clear nothing, resolve.
+          done();
+          return;
+        }
+        let deleted = 0;
+        const cursorReq = index.openCursor();
+        cursorReq.onsuccess = () => {
+          const cursor = cursorReq.result as IDBCursorWithValue | null;
+          if (!cursor || deleted >= count) {
+            done();
+            return;
+          }
+          try {
+            cursor.delete();
+          } catch {
+            done();
+            return;
+          }
+          deleted += 1;
+          try {
+            cursor.continue();
+          } catch {
+            done();
+          }
+        };
+        cursorReq.onerror = () => reject(cursorReq.error || new Error('Background eviction failed.'));
+        tx.oncomplete = done;
+        tx.onerror = () => reject(tx.error || new Error('Background eviction failed.'));
+        tx.onabort = () => reject(tx.error || new Error('Background eviction aborted.'));
+      } catch (err) {
+        reject(err instanceof Error ? err : new Error('Background eviction failed.'));
+      }
     });
   }
 
@@ -495,6 +752,7 @@ class StorageManager {
           tx.onerror = () => reject(tx.error);
         });
         TempMemoryCache.remove(pkgId);
+        await this.deleteCachedBackgroundsForPackage(pkgId);
       }
     }
   }
@@ -532,7 +790,73 @@ class StorageManager {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
+
+    // 5. Drop persisted art for the removed package
+    await this.deleteCachedBackgroundsForPackage(packageId);
   }
-}
+  public async saveSkin(skin: StoredSkin): Promise<void> {
+    const clean = sanitizeStoredSkin(skin);
+    if (!clean) throw new Error('Security Exception: Invalid skin record.');
+    const database = await this.getDB();
+    await new Promise<void>((resolve, reject) => {
+      const tx = database.transaction('skins', 'readwrite');
+      tx.objectStore('skins').put(clean);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('Failed to save skin.'));
+      tx.onabort = () => reject(tx.error || new Error('Skin save aborted.'));
+    });
+  }
+
+  public async getSkin(id: string): Promise<StoredSkin | null> {
+    if (!id || id.length > 300 || typeof window === 'undefined' || !window.indexedDB) return null;
+    try {
+      const database = await this.getDB();
+      const raw: unknown = await new Promise((resolve, reject) => {
+        const tx = database.transaction('skins', 'readonly');
+        const req = tx.objectStore('skins').get(id);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      const clean = sanitizeStoredSkin(raw);
+      return clean && clean.id === id ? clean : null;
+    } catch {
+      return null;
+    }
+  }
+
+  public async listSkinMetas(): Promise<Array<{ id: string; name: string; author: string; version: string; importedAt: number; imageCount: number }>> {
+    if (typeof window === 'undefined' || !window.indexedDB) return [];
+    try {
+      const database = await this.getDB();
+      const rows: unknown[] = await new Promise((resolve, reject) => {
+        const tx = database.transaction('skins', 'readonly');
+        const req = tx.objectStore('skins').getAll();
+        req.onsuccess = () => resolve((req.result as unknown[]) || []);
+        req.onerror = () => reject(req.error);
+      });
+      return rows
+        .map((row) => sanitizeStoredSkin(row))
+        .filter((skin): skin is StoredSkin => skin !== null)
+        .map((skin) => ({ id: skin.id, name: skin.name, author: skin.author, version: skin.version, importedAt: skin.importedAt, imageCount: Object.keys(skin.assets).length }))
+        .sort((a, b) => b.importedAt - a.importedAt);
+    } catch {
+      return [];
+    }
+  }
+
+  public async deleteSkin(id: string): Promise<void> {
+    if (!id || typeof window === 'undefined' || !window.indexedDB) return;
+    try {
+      const database = await this.getDB();
+      await new Promise<void>((resolve, reject) => {
+        const tx = database.transaction('skins', 'readwrite');
+        tx.objectStore('skins').delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error || new Error('Failed to delete skin.'));
+      });
+    } catch {
+      // Best-effort cleanup.
+    }
+  }}
 
 export const storageManager = new StorageManager();

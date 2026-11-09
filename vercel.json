@@ -3,23 +3,11 @@
   "framework": "vite",
   "rewrites": [
     {
-      "source": "/api/auth/:path*",
-      "destination": "/api/auth-router?_route=:path*"
-    },
-    {
-      "source": "/api/replays/:path*",
-      "destination": "/api/replays-router?_route=:path*"
-    },
-    {
-      "source": "/api/profile/:path*",
-      "destination": "/api/profile-router?_route=:path*"
-    },
-    {
       "source": "/api/catalog/:path*",
       "destination": "/api/catalog-router?_route=:path*"
     },
     {
-      "source": "/((?!api/|sitemap\\.xml|robots\\.txt|manifest\\.webmanifest|sw\\.js|icons/|backgrounds/|avatars/|skin/).*)",
+      "source": "/((?!api/|_vercel/|sitemap\\.xml|robots\\.txt|manifest\\.webmanifest|sw\\.js|icons/|backgrounds/|avatars/|skin/|sounds/|fonts/|cursor/).*)",
       "destination": "/index.html"
     }
   ]
