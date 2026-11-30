@@ -17,17 +17,14 @@ html[data-ui="lazer"] {
      Inner sizes/type/padding/gaps scale as calc(Npx * var(--rm-u));
      bar widths (100%), scrims and canvas backing stores do not scale. */
   --rm-u: 1;
-  /* Slant helpers for 10.1deg shells: perpendicular daylight = horizontal * cos,
-     horizontal run = vertical * tan. */
-  --rm-tan-slant: 0.1781;
-  --rm-cos-slant: 0.9845;
   --lazer-ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
   --lazer-ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --lazer-ease-in-sine: cubic-bezier(0.12, 0, 0.39, 0);
   --lazer-ease-in-out-sine: cubic-bezier(0.37, 0, 0.63, 1);
 
-  --lazer-shear: -11.31deg;
-  --lazer-unshear: 11.31deg;
+  /* Buttons are upright rectangles; shear is kept as a token (0deg). */
+  --lazer-shear: 0deg;
+  --lazer-unshear: 0deg;
   --lazer-menu-wedge: 0.2;
 
   --lazer-pink: #e967a1;
@@ -75,7 +72,7 @@ html[data-ui="lazer"] {
   --lazer-cookie-pulse-amp: 1.04;
   /* Gap between settings and play reserved for the cookie (buttons still tuck under it). */
   --lazer-cookie-slot: 128px;
-  /* Nested parallelogram overlap on the right-hand cluster. */
+  /* Overlap between adjacent buttons on the right-hand cluster. */
   --lazer-menu-overlap: 18px;
 }
 
@@ -107,12 +104,11 @@ html[data-ui="lazer"] {
   html[data-ui="lazer"] .lazer-cookie-bar.is-idle {
     animation: none !important;
   }
-}
 
-@media (max-width: 480px) {
-  html[data-ui="lazer"] {
-    --lazer-shear: 0deg;
-    --lazer-unshear: 0deg;
+  html[data-ui="lazer"] .lazer-cookie-disc,
+  html[data-ui="lazer"] .lazer-menu-button,
+  html[data-ui="lazer"] .lazer-menu-button-inner {
+    transition-duration: 0ms !important;
   }
 }
 
@@ -161,11 +157,11 @@ html[data-ui="lazer"] {
 
 
 .lazer-shear {
-  transform: skewX(var(--lazer-shear, -11.31deg));
+  transform: skewX(var(--lazer-shear, 0deg));
 }
 
 .lazer-unshear {
-  transform: skewX(var(--lazer-unshear, 11.31deg));
+  transform: skewX(var(--lazer-unshear, 0deg));
 }
 
 .lazer-cookie {
@@ -227,14 +223,18 @@ html[data-ui="lazer"] {
   display: grid;
   place-items: center;
   pointer-events: auto;
+  transition: filter 110ms var(--lazer-ease-out-quint, cubic-bezier(0.22, 1, 0.36, 1)), scale 80ms ease-out;
 }
 
-.lazer-cookie-triangles {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
+@media (hover: hover) and (pointer: fine) {
+  .lazer-main-menu-cookie .lazer-cookie:hover .lazer-cookie-disc {
+    filter: brightness(1.12);
+  }
+}
+
+.lazer-main-menu-cookie .lazer-cookie:active .lazer-cookie-disc {
+  filter: brightness(0.95);
+  scale: 0.97;
 }
 
 .lazer-cookie-mark {
@@ -294,7 +294,7 @@ html[data-ui="lazer"] {
   width: 100%;
   height: 100%;
   background: var(--lazer-back-footer, #DF31AD);
-  border-radius: 4px;
+  border-radius: 3px;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
 }
 
@@ -418,7 +418,7 @@ html[data-ui="lazer"] {
   pointer-events: none;
 }
 
-/* Individual Parallelogram Menu Button */
+/* Individual Menu Button */
 .lazer-menu-button {
   position: relative;
   z-index: 10;
@@ -428,7 +428,7 @@ html[data-ui="lazer"] {
   border: 0;
   outline: none;
   cursor: pointer;
-  transform: skewX(var(--lazer-shear, -11.31deg));
+  transform: skewX(var(--lazer-shear, 0deg));
   transform-origin: center center;
   box-shadow: 0 0 12px rgba(0, 0, 0, 0.25);
   overflow: hidden;
@@ -438,6 +438,21 @@ html[data-ui="lazer"] {
   align-items: center;
   justify-content: center;
   pointer-events: auto;
+  transition: filter 110ms var(--lazer-ease-out-quint, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lazer-menu-button:hover {
+    filter: brightness(1.12);
+  }
+}
+
+.lazer-menu-button:active {
+  filter: brightness(0.95);
+}
+
+.lazer-menu-button:active .lazer-menu-button-inner {
+  scale: 0.96;
 }
 
 .lazer-button-group-left .lazer-menu-button,
@@ -492,25 +507,26 @@ html[data-ui="lazer"] {
   gap: 6px;
   pointer-events: none;
   /* Unshear, then nudge so the icon sits in the visible face after overlap/cookie tuck. */
-  transform: skewX(var(--lazer-unshear, 11.31deg));
+  transform: skewX(var(--lazer-unshear, 0deg));
   transform-origin: center center;
+  transition: scale 80ms ease-out;
 }
 
 .lazer-button-group-left .lazer-menu-button-inner {
-  transform: skewX(var(--lazer-unshear, 11.31deg)) translateX(-12px);
+  transform: skewX(var(--lazer-unshear, 0deg)) translateX(-12px);
 }
 
 .lazer-button-group-right .lazer-menu-button-inner {
-  transform: skewX(var(--lazer-unshear, 11.31deg)) translateX(-8px);
+  transform: skewX(var(--lazer-unshear, 0deg)) translateX(-8px);
 }
 
 #menu-btn-play .lazer-menu-button-inner,
 #menu-btn-solo .lazer-menu-button-inner {
-  transform: skewX(var(--lazer-unshear, 11.31deg)) translateX(12px);
+  transform: skewX(var(--lazer-unshear, 0deg)) translateX(12px);
 }
 
 #menu-btn-exit .lazer-menu-button-inner {
-  transform: skewX(var(--lazer-unshear, 11.31deg));
+  transform: skewX(var(--lazer-unshear, 0deg));
 }
 
 .lazer-menu-button-icon {
@@ -525,22 +541,6 @@ html[data-ui="lazer"] {
   height: 24px;
 }
 
-.lazer-menu-button-icon.is-bouncing {
-  animation: lazer-icon-beat-bounce 0.5s ease-in-out infinite alternate;
-}
-
-@keyframes lazer-icon-beat-bounce {
-  0% {
-    transform: scale(var(--lazer-hover-scale, 1.2)) rotate(0deg);
-  }
-  50% {
-    transform: scale(calc(var(--lazer-hover-scale, 1.2) * var(--lazer-bounce-compression, 0.9))) rotate(calc(var(--lazer-bounce-rotation, 8deg) * -1));
-  }
-  100% {
-    transform: scale(var(--lazer-hover-scale, 1.2)) rotate(var(--lazer-bounce-rotation, 8deg));
-  }
-}
-
 .lazer-menu-button-label {
   font-family: Inter, "Space Grotesk", sans-serif;
   font-size: 13px;
@@ -549,37 +549,6 @@ html[data-ui="lazer"] {
   text-transform: lowercase;
   color: rgba(255, 255, 255, 0.95);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-}
-
-.lazer-menu-button-flash {
-  position: absolute;
-  inset: 0;
-  background-color: #ffffff;
-  pointer-events: none;
-  z-index: 5;
-}
-
-/* Exit Dialog Modal */
-.lazer-dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  background-color: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 100;
-  pointer-events: auto;
-}
-
-.lazer-dialog-box {
-  background-color: #1a2233;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
-  padding: 24px 28px;
-  max-width: 400px;
-  width: 90%;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
 }
 
 /* Notification stack container — fixed top-right, notifications flow downward. */
@@ -606,7 +575,7 @@ html[data-ui="lazer"] {
   max-width: 340px;
   padding: 10px 14px 10px 10px;
   background: rgb(48, 48, 51);
-  border-radius: 8px;
+  border-radius: 3px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
   user-select: none;
 }
@@ -792,7 +761,7 @@ html[data-ui="lazer"] {
   justify-content: center;
   width: 32px;
   height: 27px;
-  border-radius: 6px;
+  border-radius: 3px;
   background: transparent;
   border: none;
   color: #ffffff;
@@ -832,124 +801,6 @@ html[data-ui="lazer"] {
   height: 20px;
 }
 
-/* Rulesets segment */
-.lazer-toolbar-rulesets {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: 8px;
-  padding-left: 8px;
-  border-left: 1px solid rgba(255, 255, 255, 0.12);
-  height: 22px;
-}
-
-.lazer-toolbar-ruleset-btn {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 27px;
-  border-radius: 4px;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  outline: none;
-  padding: 0;
-  transition: opacity 150ms ease;
-}
-
-.lazer-toolbar-ruleset-btn.is-disabled {
-  opacity: 0.38;
-  cursor: not-allowed;
-}
-
-.lazer-toolbar-ruleset-btn.is-disabled:hover {
-  opacity: 0.6;
-}
-
-.lazer-toolbar-ruleset-btn.is-active {
-  opacity: 1;
-}
-
-.lazer-ruleset-icon {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-}
-
-/* Ruleset dot graphics */
-.lazer-ruleset-dot-inner {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 2px solid #ffffff;
-}
-
-.lazer-ruleset-circle-split {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: linear-gradient(to right, #ff4757 50%, #2ed573 50%);
-}
-
-.lazer-ruleset-catch-dots {
-  width: 12px;
-  height: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-around;
-}
-
-.lazer-ruleset-catch-dots::before,
-.lazer-ruleset-catch-dots::after {
-  content: '';
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: #ffa502;
-}
-
-/* Mania bars icon */
-.lazer-ruleset-mania-bars {
-  display: flex;
-  gap: 2px;
-  align-items: center;
-  height: 14px;
-}
-
-.lazer-ruleset-mania-bars::before {
-  content: '';
-  width: 2.5px;
-  height: 10px;
-  background: #ffffff;
-  border-radius: 1px;
-}
-
-.lazer-ruleset-mania-bars::after {
-  content: '';
-  box-shadow: 4.5px 0 0 0 #ffffff;
-  width: 2.5px;
-  height: 14px;
-  background: #ffffff;
-  border-radius: 1px;
-}
-
-/* Active ruleset cyan bottom line */
-.lazer-ruleset-indicator {
-  position: absolute;
-  bottom: 0;
-  left: 6px;
-  right: 6px;
-  height: 2px;
-  background: #00d2d3;
-  border-radius: 1px;
-  box-shadow: 0 0 6px rgba(0, 210, 211, 0.8);
-}
-
 /* Profile User Badge */
 .lazer-toolbar-profile {
   display: flex;
@@ -958,7 +809,7 @@ html[data-ui="lazer"] {
   height: 34px;
   margin-left: 8px;
   padding: 0 8px 0 10px;
-  border-radius: 6px;
+  border-radius: 3px;
   cursor: pointer;
   transition: background 150ms ease;
 }
@@ -977,7 +828,7 @@ html[data-ui="lazer"] {
 .lazer-toolbar-avatar {
   width: 30px;
   height: 30px;
-  border-radius: 4px;
+  border-radius: 3px;
   object-fit: cover;
   background: #2c3e50;
   border: 1px solid rgba(255, 255, 255, 0.2);
@@ -1025,7 +876,7 @@ html[data-ui="lazer"] {
   min-width: 13px;
   height: 13px;
   padding: 0 3px;
-  border-radius: 7px;
+  border-radius: 3px;
   background: #ff4757;
   color: #ffffff;
   font-family: "Nunito", Inter, sans-serif;
@@ -1037,16 +888,22 @@ html[data-ui="lazer"] {
   line-height: 1;
 }
 
+@keyframes lazer-tooltip-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 /* Lazer Hover Tooltip (Dark box beneath icon) */
 .lazer-toolbar-tooltip {
   position: fixed;
   background: rgba(18, 22, 28, 0.95);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 4px;
+  border-radius: 3px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
   padding: 7px 12px;
   white-space: nowrap;
   pointer-events: none;
+  animation: lazer-tooltip-in var(--lazer-dur-tooltip, 100ms) ease-out;
 }
 
 .lazer-toolbar-tooltip-content {
@@ -1096,23 +953,6 @@ html[data-ui="lazer"] {
   text-align: right;
 }
 
-/* Toast notice for unreleased toolbar features */
-.lazer-toolbar-notice {
-  position: fixed;
-  top: 48px;
-  right: 16px;
-  background: rgba(26, 32, 44, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 6px;
-  padding: 8px 14px;
-  color: #f1f2f6;
-  font-size: 12px;
-  font-weight: 500;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
-  z-index: 10000;
-  pointer-events: none;
-}
-
 /* Expanded Notifications Drawer / Panel (beneath top right toolbar) */
 .lazer-notifications-panel {
   position: fixed;
@@ -1120,11 +960,9 @@ html[data-ui="lazer"] {
   right: 14px;
   width: 360px;
   max-width: calc(100vw - 28px);
-  background: rgba(36, 40, 48, 0.96);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: rgb(36, 40, 48);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 8px;
+  border-radius: 3px;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
   z-index: 999;
   overflow: hidden;
@@ -1161,7 +999,7 @@ html[data-ui="lazer"] {
   font-weight: 600;
   cursor: pointer;
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: 3px;
   transition: color 120ms ease, background 120ms ease;
 }
 
@@ -1267,7 +1105,7 @@ html[data-ui="lazer"] {
   line-height: 1;
   cursor: pointer;
   padding: 0 4px;
-  border-radius: 4px;
+  border-radius: 3px;
   transition: color 120ms ease;
 }
 
@@ -1304,8 +1142,8 @@ html[data-ui="lazer"] {
 }
 
 /* Bottom-left tool cluster (hud refs): Back + Mods + Random + Options
-   grouped, sheared, overlapping. Back sits inset as a shorter rounded
-   parallelogram with breathing room before the tool slabs. */
+   grouped. Back sits inset as a shorter rectangle with breathing room
+   before the tool slabs. */
 .lazer-footer-cluster {
   align-items: center;
   gap: 0;
@@ -1394,7 +1232,7 @@ html[data-ui="lazer"] {
   height: 100%;
   background: #1e222b;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 4px;
+  border-radius: 3px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
   transform-origin: center center;
   transition: background 150ms ease, border-color 150ms ease, transform 120ms ease;
@@ -1405,12 +1243,10 @@ html[data-ui="lazer"] {
   border-color: rgba(255, 255, 255, 0.22);
 }
 
-/* Press feedback is a pure shrink: the shear is re-applied inside the
-   active transform so the slab keeps its parallelogram shape and only
-   gets smaller (a bare scale() would override the skew and snap the
-   slab back to a rectangle while pressed). */
+/* Press feedback is a pure shrink. The shear token is re-applied inside
+   the active transform so a non-zero --lazer-shear keeps its shape. */
 .lazer-footer-action-btn:active .lazer-footer-action-slab {
-  transform: skewX(var(--lazer-shear, -11.31deg)) scale(0.96);
+  transform: skewX(var(--lazer-shear, 0deg)) scale(0.96);
 }
 
 .lazer-footer-action-btn.is-active .lazer-footer-action-slab {
@@ -1463,7 +1299,7 @@ html[data-ui="lazer"] {
 
 /* Random presses shrink exactly like Mods/Options (generic active rule
    above); no separate icon pulse, so the click reads as a single
-   parallelogram-preserving shrink. */
+   shrink. */
 
 /* Dark tool slabs (hud ref): black base with a colour glow confined to the
    bottom-center (transparent at the top and both sides) plus a short,
@@ -1487,13 +1323,13 @@ html[data-ui="lazer"] {
   background-clip: padding-box;
   border: 1px solid #22272a;
   border-bottom: none;
-  border-radius: 10px 10px 5px 5px;
+  border-radius: 3px;
   box-shadow:
     0 4px 12px rgba(0, 0, 0, 0.45);
 }
 
-/* Centered bottom pill (ref): counter-skewed so it renders as a level
-   rounded bar inside the sheared slab, floating just above the bottom. */
+/* Centered bottom pill (ref): a level rounded bar floating just above the
+   slab bottom (counter-sheared in case --lazer-shear is non-zero). */
 .lazer-footer-action-btn.is-mods .lazer-footer-action-slab::after,
 .lazer-footer-action-btn.is-random .lazer-footer-action-slab::after,
 .lazer-footer-action-btn.is-options .lazer-footer-action-slab::after {
@@ -1504,7 +1340,7 @@ html[data-ui="lazer"] {
   width: 54%;
   height: 4px;
   border-radius: 999px;
-  transform: translateX(-50%) skewX(var(--lazer-unshear, 11.31deg));
+  transform: translateX(-50%) skewX(var(--lazer-unshear, 0deg));
   transform-origin: center;
   pointer-events: none;
 }
@@ -1633,30 +1469,14 @@ html[data-ui="lazer"] {
   filter: brightness(1.08);
 }
 
-.lazer-footer-action-btn.is-mods .lazer-footer-action-badge {
-  background: #86efac;
-  color: #0b0e13;
-}
-
-/* Inset back pill: rounded parallelogram sitting inside the footer tab. */
+/* Inset back pill sitting inside the footer tab. */
 .lazer-footer-cluster .lazer-footer-back-slab {
-  border-radius: 12px;
+  border-radius: 3px;
 }
 
 .lazer-footer-cluster .lazer-footer-back-inner {
   font-size: 17px;
   padding: 0 20px 0 16px;
-}
-
-.lazer-footer-action-badge {
-  font-family: monospace;
-  font-size: 10px;
-  font-weight: 900;
-  color: #0b0f19;
-  background: #a3e635;
-  padding: 1px 6px;
-  border-radius: 9999px;
-  line-height: 1.2;
 }
 
 /* Expanded Mods button: when mods are selected the button grows
@@ -1817,6 +1637,7 @@ html[data-ui="lazer"] {
      floats over the banner art so cards stay flush with the screen edge. */
   scrollbar-width: none;
   -ms-overflow-style: none;
+  overflow-anchor: none;
 }
 
 .lazer-carousel-scroll::-webkit-scrollbar {
@@ -1828,47 +1649,124 @@ html[data-ui="lazer"] {
 .lazer-carousel-card {
   position: relative;
   min-height: 54px;
+  pointer-events: auto;
   /* Song-select banners sit flush to the right screen edge — rounded on
      the left only, square + borderless on the right where they attach.
-     Hover widens the card leftwards via margin-left (right edge stays
-     pinned), so more banner is revealed with no stretch. */
-  border-radius: 8px 0 0 8px;
+     Hover applies zero geometry/layout animation: only the cover scrim,
+     subtle 3-sided inset rim, and compact left accent bar respond. */
+  border-radius: 3px 0 0 3px;
   overflow: hidden;
   background: rgba(22, 25, 32, 0.94);
   border: none;
   box-shadow: none;
   cursor: pointer;
   user-select: none;
-  transition: margin-left 260ms cubic-bezier(0.16, 1, 0.3, 1),
-              background 200ms ease,
-              box-shadow 260ms ease;
+  transition: none;
 }
 
-.lazer-carousel-card:not(.is-active):hover,
-.lazer-carousel-card:not(.is-active):focus-visible {
-  /* Reveal-more hover: layout width grows leftwards (right edge stays
-     flush to the screen edge) — text and art re-lay out instead of
-     stretching. Subtle: stays well short of the selected banner. */
-  transform: none;
-  margin-left: -5px;
-  border: none;
-  box-shadow: none;
-  background: rgba(30, 35, 45, 0.96);
+.lazer-carousel-card-scrim {
+  background: linear-gradient(
+    90deg,
+    rgba(10, 13, 18, 0.50) 0%,
+    rgba(0, 0, 0, 0.30) 60%,
+    rgba(0, 0, 0, 0.24) 100%
+  );
+  opacity: 1;
 }
 
-.lazer-carousel-card.is-active {
-  /* Selected length comes from the taper pinning the item to full width —
-     no sideways shift, so the banner and its glow stay fully inside the
-     container padding instead of clipping at the overflow edge.
-     margin-left is excluded from the transition: a hovered-then-selected
-     card snaps straight to the final length instead of overshooting past
-     it and easing back. */
+/* Left accent bar: hidden at rest, compact centered pill on hover,
+   full-height vibrant bar when selected. */
+.lazer-carousel-card-accent {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 22px;
+  transform: translateY(-50%);
+  border-radius: 0 9999px 9999px 0;
+  background: rgba(255, 255, 255, 0.65);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+@keyframes lazer-carousel-click-sheen {
+  0% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+
+.lazer-carousel-card-rim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  border: 1px solid transparent;
+  border-right: 0;
+  border-radius: inherit;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lazer-carousel-card:not(.is-active):hover .lazer-carousel-card-rim {
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+
+  .lazer-carousel-card:not(.is-active):hover .lazer-carousel-card-scrim {
+    opacity: 0.58;
+  }
+
+  .lazer-carousel-card:not(.is-active):hover .lazer-carousel-card-accent {
+    opacity: 1;
+  }
+
+  .lazer-carousel-diff-row:not(.is-selected):hover {
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+}
+
+.lazer-carousel-card:focus-visible .lazer-carousel-card-rim {
+  border-color: #fff;
+  border-width: 2px 0 2px 2px;
+}
+
+.lazer-carousel-card.is-active:not(:focus-visible) .lazer-carousel-card-rim {
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+.lazer-carousel-card.is-active .lazer-carousel-card-scrim {
+  opacity: 0.38;
+}
+
+.lazer-carousel-card:active .lazer-carousel-card-scrim {
+  opacity: 0.24;
+}
+
+.lazer-carousel-card.is-active .lazer-carousel-card-accent {
+  opacity: 1;
+  top: 0;
+  bottom: 0;
+  height: auto;
+  width: 4px;
   transform: none;
-  margin-left: 0;
-  transition: background 200ms ease,
-              box-shadow 260ms ease;
-  border: none;
-  box-shadow: none;
+  transform-origin: center;
+  border-radius: 3px 0 0 3px;
+  background: #fff;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.45);
+}
+
+.lazer-carousel-card.is-active::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.20) 0%,
+    rgba(255, 255, 255, 0.06) 45%,
+    transparent 100%
+  );
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+  animation: lazer-carousel-click-sheen 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Song banner rank pills (ranked / loved / graveyard) read dark grey
@@ -1885,25 +1783,14 @@ html[data-ui="lazer"] {
   font-family: "Nunito", "Space Grotesk", Inter, sans-serif;
 }
 
-/* Real-carousel taper: indents are written directly to the DOM every
-   animation frame (no React re-render), so the follow stays tight with no
-   trailing lag while scrolling fast. While scrolling, the container
-   carries .is-scrolling and margins must NOT transition — a CSS
-   transition on a per-frame JS-driven property lags a frame behind and
-   reads as glitching, especially near the list edges. At rest, a short
-   margin transition lets discrete selection changes grow gently to the
-   final length instead of snapping. (No content-visibility here either:
-   skipping off-screen rendering collapses offsetTop/scrollHeight
-   estimates, which breaks the centre-distance math and makes the bottom
-   of the list jump.) */
+/* Group wrapper holds vertical stacking only; horizontal taper and
+   selection expansion are driven directly on .lazer-carousel-card so
+   expanded difficulty rows mount at their full resting width immediately
+   without stretching alongside the song banner. */
 .lazer-carousel-taper-item {
   position: relative;
+  pointer-events: none;
   transition: none;
-}
-
-.lazer-carousel-scroll:not(.is-scrolling) .lazer-carousel-taper-item {
-  transition: margin-left 120ms ease-out,
-              margin-top 120ms ease-out;
 }
 
 .lazer-carousel-taper {
@@ -1916,16 +1803,19 @@ html[data-ui="lazer"] {
 }
 
 @keyframes lazer-carousel-diffs-in {
-  from { opacity: 0; transform: translateY(-6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0.72; }
+  to { opacity: 1; }
 }
 
 .lazer-carousel-diffs {
-  animation: lazer-carousel-diffs-in 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: auto;
+  transition: none;
+  animation: lazer-carousel-diffs-in 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lazer-carousel-diffs {
+  .lazer-carousel-diffs,
+  .lazer-carousel-card.is-active::after {
     animation: none;
   }
 }
@@ -1933,52 +1823,85 @@ html[data-ui="lazer"] {
 .lazer-carousel-diff-row {
   position: relative;
   min-height: 30px;
-  /* Square on the right like the banners; unselected rows sit slightly
-     shorter via margin while the selected row pins to the banner edge. */
-  border-radius: 6px 0 0 6px;
+  margin-left: 26px;
+  margin-right: -4px;
+  /* Square on the right like the banners; unselected rows appear immediately
+     at their full resting length while the selected row extends near banner
+     width. */
+  border-radius: 3px 0 0 3px;
   overflow: hidden;
   background: rgba(16, 19, 26, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.06);
   cursor: pointer;
   user-select: none;
-  /* Margins glide when switching diffs; while scrolling, .is-scrolling on
-     the carousel container drops the margin transitions so taper writes
-     track instantly instead of trailing behind. Visual hover keeps
-     transform/border only. */
-  transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
-              border-color 200ms ease,
-              background 200ms ease,
-              margin-left 280ms cubic-bezier(0.22, 1, 0.36, 1),
-              margin-right 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.is-scrolling .lazer-carousel-diff-row {
-  transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
-              border-color 200ms ease,
-              background 200ms ease;
+.lazer-carousel-diff-rim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  border: 1px solid transparent;
+  border-right: 0;
+  border-radius: inherit;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .lazer-carousel-card,
-  .lazer-carousel-diff-row,
-  .is-scrolling .lazer-carousel-diff-row,
-  .lazer-carousel-scroll:not(.is-scrolling) .lazer-carousel-taper-item {
-    transition: none;
+.lazer-carousel-diff-accent {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 18px;
+  transform: translateY(-50%);
+  border-radius: 0 9999px 9999px 0;
+  background: rgba(255, 255, 255, 0.65);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lazer-carousel-diff-row:not(.is-selected):hover .lazer-carousel-diff-rim {
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+
+  .lazer-carousel-diff-row:not(.is-selected):hover .lazer-carousel-diff-accent {
+    opacity: 1;
   }
 }
 
-.lazer-carousel-diff-row:hover {
-  /* Width reveal is handled by the taper (hovered row sheds left indent,
-     right stays pinned) — no transform here so text never stretches. */
+.lazer-carousel-diff-row:focus-visible .lazer-carousel-diff-rim {
+  border-color: #fff;
+  border-width: 2px 0 2px 2px;
+}
+
+.lazer-carousel-diff-row.is-selected .lazer-carousel-diff-rim {
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+.lazer-carousel-diff-row.is-selected .lazer-carousel-diff-accent {
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  height: auto;
   transform: none;
-  border-color: rgba(255, 255, 255, 0.2);
-  background: rgba(24, 28, 38, 0.96);
+  border-radius: 3px 0 0 3px;
+  background: #fff;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.45);
+  opacity: 1;
+}
+
+.lazer-carousel-diff-row:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -3px;
 }
 
 .lazer-carousel-diff-row.is-selected {
-  /* Selected length comes from the taper pinning the row near banner
-     width — no sideways shift, so the row never clips the gutter. */
+  /* Selected length pins the row near banner width — no sideways shift,
+     so the row never clips the gutter. */
   transform: none;
+  margin-left: -11px;
+  margin-right: -4px;
   border-color: rgba(0, 229, 255, 0.85);
   background: rgba(28, 36, 50, 0.98);
   box-shadow: 0 0 16px rgba(0, 229, 255, 0.3);
@@ -1999,19 +1922,6 @@ html[data-ui="lazer"] {
   display: flex;
   align-items: center;
   gap: 2.5px;
-}
-
-.lazer-star-meter-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.15);
-  transition: background 150ms ease;
-}
-
-.lazer-star-meter-dot.is-filled {
-  background: #ffcc22;
-  box-shadow: 0 0 4px rgba(255, 204, 34, 0.6);
 }
 
 /* ==========================================================================
@@ -2042,7 +1952,7 @@ html[data-ui="lazer"] {
 .lazer-listing-search {
   background: #23252e;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
+  border-radius: 3px;
   color: #fff;
 }
 
@@ -2065,7 +1975,7 @@ html[data-ui="lazer"] {
   background: transparent;
   border: 0;
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: 3px;
   line-height: 1.5;
   cursor: pointer;
   transition: color 120ms ease, background 120ms ease;
@@ -2083,22 +1993,6 @@ html[data-ui="lazer"] {
   font-weight: 700;
 }
 
-.lazer-filter-chip.is-soon {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.lazer-filter-chip.is-locked {
-  color: #fff;
-  font-weight: 700;
-  cursor: default;
-}
-
-.lazer-filter-chip.is-soon:hover {
-  color: #b9bec7;
-  background: transparent;
-}
-
 .lazer-listing-sortbar {
   background: #3a3d47;
   border-top: 1px solid rgba(255, 255, 255, 0.07);
@@ -2112,7 +2006,7 @@ html[data-ui="lazer"] {
   background: transparent;
   border: 0;
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: 3px;
   cursor: pointer;
 }
 
@@ -2122,14 +2016,9 @@ html[data-ui="lazer"] {
   background: rgba(255, 255, 255, 0.1);
 }
 
-.lazer-sort-btn.is-soon {
-  opacity: 0.5;
-  cursor: default;
-}
-
 .lazer-listing-card {
   position: relative;
-  border-radius: 6px;
+  border-radius: 3px;
   overflow: hidden;
   background: #454b5c;
   border: 1px solid rgba(255, 255, 255, 0.07);
@@ -2182,7 +2071,7 @@ html[data-ui="lazer"] {
 .lazer-diff-dot {
   width: 5px;
   height: 10px;
-  border-radius: 2.5px;
+  border-radius: 3px;
   background: rgba(255, 255, 255, 0.18);
 }
 
@@ -2195,11 +2084,6 @@ html[data-ui="lazer"] {
 /* ==========================================================================
    Song Select overhaul — visual-refs/hud/songselect refs
    ========================================================================== */
-
-.lazer-left-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
-}
 
 /* Left details/ranking scroll region: keep scroll, hide the visual bar */
 .lazer-left-content-scroll {
@@ -2214,36 +2098,21 @@ html[data-ui="lazer"] {
   height: 0;
 }
 
-.lazer-left-scroll::-webkit-scrollbar {
-  width: 6px;
-}
-
-.lazer-left-scroll::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 9999px;
-}
-
 .lazer-song-wedge-wrap {
   position: relative;
 }
 
-/* Map info wedge is flush with the top toolbar and the left screen edge
-   (hud/songselect refs): no top/left gap, square top-left, angled right.
-   The slanted background lives on ::before so the straight bottom-left
-   corner can keep a real rounded radius (clip-path on the same element
-   would cut the radius off). */
+/* Map info panel is flush with the top toolbar and the left screen edge
+   (hud/songselect refs): a plain rectangle, square where it meets the
+   screen edges, 3px round on the free bottom-right corner. The fill lives
+   on ::before so it can sit at reduced opacity behind the content. */
 .lazer-song-wedge {
   position: relative;
   background: transparent;
   border: none;
-  /* Square flush into the left screen edge; the rounded corner now lives
-     on the slanted bottom-right joint (drawn into the ::before polygon).
-     No drop-shadow: it painted a dark halo onto the background art just
-     outside the slanted right edge (the filter-stack shell is flat, so
-     the wedge stays flat to match). */
   border-radius: 0;
   margin: 0 20px 0 0;
-  padding: 16px 68px 16px 16px;
+  padding: 16px;
   overflow: hidden;
 }
 
@@ -2258,140 +2127,59 @@ html[data-ui="lazer"] {
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-top: none;
   border-left: none;
-  /* Right edge slants at the SAME DEGREE as the filter-stack shell's left
-     edge, not the same width. Measured at 1600x900 (DPR 1):
-       filter ::before height = 166.5px (158.5px stack + 8px top tuck),
-         straight slant 26px wide (32px top -> 6px) over 146.5px tall
-         = atan(26 / 146.5) ≈ 10.1° from vertical;
-       wedge ::before height = 219.2px, straight run = 219.2 - 20 = 199.2px,
-         so the straight slant must be 199.2 x tan(10.1°) ≈ 35px wide
-         (100% top -> 100%-35px) to run parallel.
-     Only the bottom-right corner is rounded: a true circular fillet of
-     radius 16px tangent to both the slanted edge and the bottom edge
-     (material-side angle is 100°, so each tangent sits
-     16/tan(50°) ≈ 13.4px from the slant/bottom line-corner at
-     100%-38.9px). The arc is sampled every 20° so curvature spreads
-     evenly — segment angles flow 10° -> 21° -> 39° -> 61° -> 80° -> 90°
-     with no flat or kink. Bottom-left stays square. */
-  clip-path: polygon(0 0, 100% 0, calc(100% - 36.6px) calc(100% - 13.2px), calc(100% - 38.5px) calc(100% - 8px), calc(100% - 42px) calc(100% - 3.7px), calc(100% - 46.9px) calc(100% - 1px), calc(100% - 52.3px) 100%, 0 100%);
+  border-radius: 0 0 3px 0;
 }
 
-/* --- Info box: bigger slanted shell holding the difficulty/mapper line
-   and the stats strip. Same style as the wedge and strip (straight square
-   left corners flush to the screen edge, 10.1° slanted right edge with
-   Slant Fillet rounds), #22272A at 80% opacity. Floats 8px above the shell
-   bottom. No borders, shadows, or sheens: clip-path would cut them —
-   flat fill only. Vertical footprint keeps
-   the wedge ≈219px tall so its tuned slant is untouched.
-   Measured at 1600x900 (DPR 1): box is 608x96.5px. Slant run
-   96.5 x tan(10.1°) ≈ 17.2px. Both joints are R8 circular fillets
-   (material-side angle 80°, tangent length 8/tan(40°) ≈ 9.6px),
-   sampled every ~25°; segment angles flow
-   0° -> 12° -> 38° -> 63° -> 88° -> 100° (slant) and mirror back
-   down to the 180° bottom edge with no flat or kink. --- */
+/* --- Info box: rectangle holding the difficulty/mapper line and the
+   stats strip. Square left corners flush to the screen edge (negative
+   left margin cancels the wedge padding), 3px round on the right,
+   #22272A at 80% opacity, flat fill only. Floats 8px above the wedge
+   bottom. --- */
 .lazer-song-infobox {
-  margin: 4px -36px -8px -16px;
-  padding: 5px 22px 5px 16px;
+  margin: 4px 0 -8px -16px;
+  padding: 5px 16px 5px 16px;
   background: rgba(34, 39, 42, 0.8);
-  clip-path: polygon(0 0, calc(100% - 9.6px) 0, calc(100% - 6.2px) 0.8px, calc(100% - 3.4px) 2.9px, calc(100% - 1.8px) 5.9px, calc(100% - 1.7px) 9.4px, calc(100% - 15.5px) calc(100% - 9.4px), calc(100% - 16.4px) calc(100% - 5.2px), calc(100% - 18.8px) calc(100% - 1.9px), calc(100% - 22.5px) calc(100% - 0.1px), calc(100% - 26.7px) 100%, 0 100%);
+  border-radius: 0 3px 3px 0;
 }
 
-/* --- Stats strip: dark slanted band holding the Notes / Hold Notes /
-   Key Count / Accuracy / HP Drain counts. Stretches from the screen-left
-   edge to about the wedge's full width; the right edge slants at the
-   shell's 10.1° (top wider, like the outer box) with Slant Fillet rounds
-   on its top-right and bottom-right joints, and the straight bottom edge
-   sits 8px above the shell bottom, running back to the left screen edge.
-   Left side stays straight and square so it connects flush with the shell
-   (negative left margin cancels the wedge padding). Same #22272A colour
-   as the shell, fully opaque, so it reads as a solid inset band. No borders,
-   shadows, or sheens: clip-path would cut them — flat fill only. Vertical footprint keeps the wedge 219.2px tall so its
-   tuned slant is untouched.
-   Measured at 1600x900 (DPR 1): strip is 596x58px. Slant run
-   58 x tan(10.1°) ≈ 10.3px. Both joints are R8 circular fillets
-   (material-side angle 80°, tangent length 8/tan(40°) ≈ 9.6px),
-   sampled every ~25°; segment angles flow
-   0° -> 12° -> 38° -> 63° -> 88° -> 100° (slant) and mirror back
-   down to the 180° bottom edge with no flat or kink. --- */
+/* --- Stats strip: solid #22272A band holding the Notes / Hold Notes /
+   Key Count / Accuracy / HP Drain counts. Square and flush on the left
+   screen edge, runs to 8px inside the info box's right edge, 3px round
+   on the right. --- */
 .lazer-song-statbox {
-  margin: 6px -14px 0 -16px;
-  padding: 6px 26px 6px 16px;
+  margin: 6px -8px 0 -16px;
+  padding: 6px 16px 6px 16px;
   background: #22272A;
-  clip-path: polygon(0 0, calc(100% - 9.6px) 0, calc(100% - 6.2px) 0.8px, calc(100% - 3.4px) 2.9px, calc(100% - 1.8px) 5.9px, calc(100% - 1.7px) 9.4px, calc(100% - 8.7px) calc(100% - 9.4px), calc(100% - 9.5px) calc(100% - 5.2px), calc(100% - 11.9px) calc(100% - 1.9px), calc(100% - 15.6px) calc(100% - 0.1px), calc(100% - 19.9px) 100%, 0 100%);
+  border-radius: 0 3px 3px 0;
 }
 
 /* --- Details panels: the left-bottom song metadata restyled as the
    reference HUD details card — an upper metadata box plus a lower wide
-   strip, both with the shell's 10.1° slanted right edge (top wider) and
-   R8 rounds on the two right joints. Same #22272A family fill at 85%
-   (a touch darker than the wedge so the card reads as one panel), flat
-   fill only: no borders, shadows, or sheens. Inner cells are plain
-   label/value text (no per-cell boxes), like the reference card.
-   Content right padding clears the max slant inset (~H*tan10.1°+8) + 16px.
-   The slant is height-INDEPENDENT: the fill lives on ::before, skewed
-   -10.1° about the top-left corner, so the top edge stays put while the
-   bottom shifts left by H*tan(10.1°) — the right edge is exactly 10.1°
-   from vertical at any content height, top wider, matching the
-   wedge/filter shells. (A fixed-px clip-path polygon cannot hold an
-   angle when heights vary: the upper grid renders ~110px tall while the
-   subbox renders ~80-95px depending on note wrap, so equal-looking px
-   insets produced visibly different slants.) --- */
-.lazer-song-details-box {
+   strip. Plain rectangles, square on the left screen edge and 3px round
+   on the right, sharing one width so their right edges line up. Same
+   #22272A family fill at 85% (a touch darker than the wedge so the card
+   reads as one panel), flat fill only. Inner cells are plain label/value
+   text (no per-cell boxes), like the reference card. --- */
+.lazer-song-details-box,
+.lazer-song-details-subbox {
   /* Box flush to the left screen edge while the text stays put: the
      -16px margin bleeds through the scroll container's 16px left
      padding (see rule above), and the left padding grows 16px -> 32px
      by the same amount, so the label/value column keeps its original
-     x (16 gutter + 16 padding). Width is 70% of the scroll content +
-     20px so its right slant sits colinear with the subbox slant below
-     on one continuous 10.1° diagonal: with tan(10.1°) ≈ 0.178 the
-     diagonal drops t*(H1+g) ≈ 0.178*(110+10) ≈ 21px from the upper
-     top corner to the lower top corner (H1~110 upper height, g~10
-     space-y-2.5 gap), hence +20px. */
+     x (16 gutter + 16 padding). */
   position: relative;
   max-width: calc(70% + 20px);
   margin-left: -16px;
-  padding: 12px 40px 12px 32px;
-  background: transparent;
-  clip-path: none;
+  background: rgba(34, 39, 42, 0.85);
+  border-radius: 0 3px 3px 0;
 }
 
-.lazer-song-details-box::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: rgba(34, 39, 42, 0.85);
-  border-radius: 0 8px 8px 0;
-  transform: skewX(-10.1deg);
-  transform-origin: top left;
+.lazer-song-details-box {
+  padding: 12px 16px 12px 32px;
 }
 
 .lazer-song-details-subbox {
-  /* Reference width for the colinear slant pair: 70% of the scroll
-     content. Same flush-box / fixed-text scheme as above: the -16px
-     margin bleeds through the scroll padding to put the background on
-     the screen edge, 32px left padding keeps the
-     text at its original x. Same skewed-::before slant as the upper
-     box, so both right edges are identically 10.1° at any height. */
-  position: relative;
-  max-width: 70%;
-  margin-left: -16px;
-  padding: 10px 36px 10px 32px;
-  background: transparent;
-  clip-path: none;
-}
-
-.lazer-song-details-subbox::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: rgba(34, 39, 42, 0.85);
-  border-radius: 0 8px 8px 0;
-  transform: skewX(-10.1deg);
-  transform-origin: top left;
+  padding: 10px 16px 10px 32px;
 }
 
 /* Tabs row keeps the 16px left gutter, aligned with the wedge title text.
@@ -2412,105 +2200,13 @@ html[data-ui="lazer"] {
   padding-left: 16px;
 }
 
-.lazer-ranking-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  font-size: 11px;
-  font-weight: 400;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.45);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
-  white-space: nowrap;
-}
-
-/* Local-scope ranking toolbar: Scope is locked (no online scores), Sort
-   opens a small menu, Selected Mods toggles a filter to the active mods.
-   Base is visual-refs/hud/leftscores + songselect Scope/Local rows. */
-.lazer-ranking-pill.is-scope.is-locked {
-  cursor: default;
-}
-
-.lazer-ranking-pill.is-button {
-  cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .lazer-ranking-pill.is-button:hover {
-    background: rgba(20, 24, 32, 0.7);
-    border-color: rgba(255, 255, 255, 0.22);
-  }
-}
-
-.lazer-ranking-pill.is-button.is-active {
-  background: rgba(233, 103, 161, 0.16);
-  border-color: rgba(233, 103, 161, 0.55);
-  color: #fff;
-  opacity: 1;
-}
-
-.lazer-ranking-sort-wrap {
-  position: relative;
-  display: inline-flex;
-}
-
-.lazer-ranking-sort-menu {
-  position: absolute;
-  left: 0;
-  top: calc(100% + 4px);
-  z-index: 40;
-  min-width: 132px;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 4px;
-  background: #12121a;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
-}
-
-.lazer-ranking-sort-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 10px;
-  font-size: 11px;
-  font-weight: 400;
-  color: #b9bec7;
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .lazer-ranking-sort-option:hover {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.07);
-  }
-}
-
-.lazer-ranking-sort-option.is-selected {
-  color: #fff;
-  font-weight: 700;
-  background: rgba(255, 255, 255, 0.1);
-}
-
-/* Ranking toolbar filter pills: same joined label+select slanted pair as the
-   top-right sort/group/collection row (H = 28px, 10.1° lean, R4 joints), with
+/* Ranking toolbar filter pills: same joined label+select pair as the
+   top-right sort/group/collection row (H = 28px, 3px outer corners), with
    new Scope/Sort/Selected-Mods text. Scope lists Local only (online rankings
    unavailable); Sort lists Score/Accuracy/Combo/Recent; Selected Mods is a
-   single slanted pill toggle keeping its pink active state. Popups reuse the
-   same "/" parallelogram menu (per-menu --dd-slant, slant-hug row padding is
-   set inline in SongSelectLeftPanel). border-radius stays directional so the
-   painted background never rounds the dividing edge. */
+   single pill toggle keeping its pink active state. Popups reuse the shared
+   rectangular menu below. border-radius stays directional so the joined
+   pair never rounds the dividing edge. */
 .lazer-ranking-filter-row {
   background: transparent;
   font-family: "Nunito", Inter, sans-serif;
@@ -2523,20 +2219,18 @@ html[data-ui="lazer"] {
   font-size: 12px;
   background: #384247;
   border: 1px solid transparent;
-  border-radius: 6px 0 0 6px;
+  border-radius: 3px 0 0 3px;
   box-shadow: none;
-  clip-path: polygon(4.4px 3.3px, 4.9px 2.0px, 5.8px 0.9px, 7.0px 0.2px, 8.3px 0px, calc(100% - 4.8px) 0px, calc(100% - 3.4px) 0.2px, calc(100% - 2.2px) 0.9px, calc(100% - 1.3px) 2px, calc(100% - 0.8px) 3.3px, calc(100% - 0.8px) 4.7px, calc(100% - 4.4px) calc(100% - 3.3px), calc(100% - 4.9px) calc(100% - 2px), calc(100% - 5.8px) calc(100% - 0.9px), calc(100% - 7px) calc(100% - 0.2px), calc(100% - 8.3px) 100%, 8.3px 100%, 3.6px calc(100% - 0.2px), 2.6px calc(100% - 0.7px), 1.7px calc(100% - 1.4px), 1.1px calc(100% - 2.4px), 0.8px calc(100% - 3.5px), 0.8px calc(100% - 4.7px));
 }
 
 .lazer-ranking-filter-row .lazer-filter-select {
-  padding: 5px 16px 5px 28px;
+  padding: 5px 16px;
   font-size: 12px;
-  min-width: 108px;
-  margin-left: -12px;
+  min-width: 96px;
+  margin-left: 0;
   background: #22272a;
   border: 1px solid transparent;
-  border-radius: 0 6px 6px 0;
-  clip-path: polygon(5px 0px, calc(100% - 4.8px) 0px, calc(100% - 3.6px) 0.2px, calc(100% - 2.6px) 0.7px, calc(100% - 1.7px) 1.4px, calc(100% - 1.1px) 2.4px, calc(100% - 0.8px) 3.5px, calc(100% - 0.8px) 4.7px, calc(100% - 4.4px) calc(100% - 3.3px), calc(100% - 4.9px) calc(100% - 2.0px), calc(100% - 5.8px) calc(100% - 0.9px), calc(100% - 7.0px) calc(100% - 0.2px), calc(100% - 8.3px) 100%, 0px 100%);
+  border-radius: 0 3px 3px 0;
 }
 
 .lazer-ranking-filter-row .lazer-filter-select:hover {
@@ -2553,10 +2247,9 @@ html[data-ui="lazer"] {
   color: #fff;
   background: #22272a;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 3px;
   cursor: pointer;
   white-space: nowrap;
-  clip-path: polygon(4.4px 3.3px, 4.9px 2.0px, 5.8px 0.9px, 7.0px 0.2px, 8.3px 0px, calc(100% - 4.8px) 0px, calc(100% - 3.6px) 0.2px, calc(100% - 2.6px) 0.7px, calc(100% - 1.7px) 1.4px, calc(100% - 1.1px) 2.4px, calc(100% - 0.8px) 3.5px, calc(100% - 0.8px) 4.7px, calc(100% - 4.4px) calc(100% - 3.3px), calc(100% - 4.9px) calc(100% - 2.0px), calc(100% - 5.8px) calc(100% - 0.9px), calc(100% - 7.0px) calc(100% - 0.2px), calc(100% - 8.3px) 100%, 8.3px 100%, 3.6px calc(100% - 0.2px), 2.6px calc(100% - 0.7px), 1.7px calc(100% - 1.4px), 1.1px calc(100% - 2.4px), 0.8px calc(100% - 3.5px), 0.8px calc(100% - 4.7px));
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -2573,29 +2266,9 @@ html[data-ui="lazer"] {
   color: #231019;
 }
 
-/* Ranking Scope/Sort dropdown popups reuse the shared "/" parallelogram
-   menu + option-pill treatment (see the :is(.lazer-song-filter-row,
-   .lazer-ranking-filter-row) rules below): panel on ::before, explicit
-   pill widths with rankingShiftFor stagger margins, 21px rows. The clip
-   MUST stay off the menu element itself so the pills never clip. */
-
-@media (max-width: 768px) {
-  .lazer-ranking-filter-row .lazer-filter-tab,
-  .lazer-ranking-filter-row .lazer-filter-select,
-  .lazer-ranking-filter-row .lazer-filter-single {
-    clip-path: none;
-    border-radius: 6px;
-  }
-  .lazer-ranking-filter-row .lazer-filter-tab {
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
-  }
-  .lazer-ranking-filter-row .lazer-filter-select {
-    margin-left: 0;
-    border-top-left-radius: 0;
-    border-bottom-left-radius: 0;
-  }
-}
+/* Ranking Scope/Sort dropdown popups reuse the shared rectangular menu +
+   option-pill treatment (see the :is(.lazer-song-filter-row,
+   .lazer-ranking-filter-row) rules below). */
 
 /* Local ranking list: leftscores rows (rank / avatar+name+age / max combo /
    accuracy / score / grade) rebuilt for local-only scores. */
@@ -2639,7 +2312,7 @@ html[data-ui="lazer"] {
   gap: 10px;
   min-height: 54px;
   padding: 6px 12px 6px 10px;
-  border-radius: 8px;
+  border-radius: 3px;
   border: 1px solid rgba(255, 255, 255, 0.07);
   background: linear-gradient(90deg, rgba(8, 10, 16, 0.78) 0%, rgba(8, 10, 16, 0.62) 52%, var(--rank-glow) 130%);
   overflow: hidden;
@@ -2743,7 +2416,7 @@ html[data-ui="lazer"] {
   font-weight: 900;
   letter-spacing: 0.04em;
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: 3px;
   background: rgba(255, 255, 255, 0.1);
   color: #cfd3da;
 }
@@ -2840,7 +2513,7 @@ html[data-ui="lazer"] {
 
 .lazer-ranking-replay {
   padding: 7px;
-  border-radius: 8px;
+  border-radius: 3px;
   background: rgba(233, 103, 161, 0.14);
   border: 1px solid rgba(233, 103, 161, 0.35);
   color: #f9a8d4;
@@ -2880,7 +2553,7 @@ html[data-ui="lazer"] {
   padding: 10px 44px 10px 14px;
   background: rgba(30, 33, 40, 0.95);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
+  border-radius: 3px;
   font-size: 15px;
   font-style: normal;
   color: #fff;
@@ -2930,7 +2603,7 @@ html[data-ui="lazer"] {
   background: #0F0F0F;
   opacity: 1;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 6px;
+  border-radius: 3px;
   white-space: nowrap;
 }
 
@@ -2943,7 +2616,7 @@ html[data-ui="lazer"] {
   color: #cfd3da;
   background: rgba(40, 44, 54, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 6px;
+  border-radius: 3px;
   cursor: pointer;
   min-width: 90px;
   justify-content: space-between;
@@ -2964,7 +2637,7 @@ html[data-ui="lazer"] {
   padding: 5px 10px;
   background: rgba(0, 0, 0, 0.5);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 6px;
+  border-radius: 3px;
   cursor: pointer;
 }
 
@@ -2975,7 +2648,7 @@ html[data-ui="lazer"] {
   background: rgba(255, 204, 34, 0.12);
   border: 1px solid rgba(255, 204, 34, 0.3);
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: 3px;
   min-width: 34px;
   text-align: center;
 }
@@ -2987,21 +2660,6 @@ html[data-ui="lazer"] {
   border-radius: 9999px;
   background: linear-gradient(90deg, #3b82f6 0%, #22c55e 22%, #eab308 45%, #f97316 65%, #ec4899 82%, #8b5cf6 100%);
   overflow: visible;
-}
-
-.lazer-starbar-fill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  border-radius: 9999px;
-  background: rgba(0, 0, 0, 0.45);
-}
-
-.lazer-starbar-inf {
-  font-size: 13px;
-  font-weight: 800;
-  color: rgba(255, 255, 255, 0.8);
 }
 
 /* Direct-manipulation star bar: drag thumbs, click track, wheel to adjust */
@@ -3043,14 +2701,9 @@ html[data-ui="lazer"] {
   min-width: 34px;
 }
 
-/* Carousel set-card shade: removed — banner art shows without dark left dimming. */
+/* Carousel set-card sizing. */
 .lazer-carousel-card {
   min-height: 56px;
-}
-
-.lazer-carousel-card-shade {
-  display: none;
-  background: transparent;
 }
 
 /* Song banners, status tags, diff rows, top-left song info box, and the
@@ -3082,39 +2735,14 @@ html[data-ui="lazer"] {
 
 @media (max-width: 768px) {
   .lazer-song-wedge {
-    border-radius: 8px;
     margin-right: 0;
-    padding-right: 16px;
-  }
-  .lazer-song-wedge::before {
-    clip-path: none;
   }
   .lazer-song-statbox {
     margin: 8px 0 -8px -16px;
-    padding: 6px 28px 6px 16px;
-    clip-path: none;
-    border-radius: 0 999px 999px 0;
   }
   .lazer-song-infobox {
     margin: 6px 0 0 -16px;
     padding: 8px 12px 8px 16px;
-    clip-path: none;
-    border-radius: 8px;
-  }
-  .lazer-song-details-box {
-    max-width: calc(70% + 20px);
-    margin-left: -16px;
-    border-radius: 8px;
-  }
-  .lazer-song-details-subbox {
-    max-width: 70%;
-    margin-left: -16px;
-    border-radius: 8px;
-  }
-  .lazer-song-details-box::before,
-  .lazer-song-details-subbox::before {
-    transform: none;
-    border-radius: 8px;
   }
   .lazer-parked-cookie-wrapper {
     margin-bottom: 6px;
@@ -3124,17 +2752,18 @@ html[data-ui="lazer"] {
 
 /* ==========================================================================
    Top-right filter box — ONE shell around search + star + sort/filter rows
-   (visual-refs/hud songselect refs). Parallelogram slanted on the LEFT edge
-   only; square on the right and bled to the right screen edge. The shell is
-   painted on ::before so the sort dropdown popups (which overflow below the
-   box) are never clipped. Rows stay thin.
+   (visual-refs/hud songselect refs). Plain rectangle, square on the right
+   and bled to the right screen edge. The shell is painted on ::before so
+   the sort dropdown popups (which overflow below the box) are never
+   clipped. Rows stay thin.
    ========================================================================== */
 
 .lazer-song-filter-stack {
   /* Floating overlay: the carousel runs full-height to the toolbar behind
      this box, and scrolled banners slide underneath it. Geometry matches the
      old in-flow bleed (8px inside the column's left padding, flush to the
-     column's right edge). */
+     column's right edge). Compact rhythm: an even 2px inset on every side
+     so the rows sit tight inside the shell. */
   position: absolute;
   top: 0;
   left: 8px;
@@ -3142,35 +2771,12 @@ html[data-ui="lazer"] {
   z-index: 30;
   display: flex;
   flex-direction: column;
-  /* Compact rhythm (was 8px/6px): the shell runs ~115px tall instead of
-     ~158px. Top padding is 2px so the boxes sit higher; bottom matches
-     at 2px. Left padding is 24px: the binding constraint is the top
-     (search) row, where the shell edge sits at 32 - 14×tan10.1° = 29.5px
-     while the search slant line-corner is at P + 8.0, so P = 24 leaves a
-     ~2px visual gap hugging the slant. Lower rows carry their own
-     negative margins (star -5.8px, sort row -11.6px) so every row hugs
-     the slant with the same ~2px gap instead of sitting further inside.
-     The little boxes keep their heights. */
-  padding: 2px 2px 2px 24px;
+  padding: 2px;
   gap: 4px;
 }
 
-/* Single shell: parallelogram slanted on the LEFT edge only, mirrored
-   against the song info wedge (32px top inset; left edge rises to the
-   right). The top-left corner is sharp and follows the slant straight
-   up, tucking behind the top bar. The right side stays straight and
-   square, bled all but 2px to the right screen edge.
-   Shape is unchanged by the compact rhythm, only re-tuned to the shorter
-   box. Measured ::before height = 123px (115px stack + 8px top tuck) at
-   1600x900 (DPR 1): slant run 32 - 10.09 = 21.9px over 123px keeps the
-   10.1° shell degree (atan(21.9/123)). Bottom-left is an R4 circular
-   fillet matching the sort-row pills' corners: same R4, same acute
-   joint φ=79.9°, T = 4/tan(39.95°) = 4.78px on each edge — identical
-   joint geometry, so the arcs read as one family. Arc sampled every
-   20°, travel 0° -> 90° -> 180° -> -80° with no flat or kink.
-   The fillet is bottom-anchored
-   (calc(100% - Npx)) so it stays exact if the stack height drifts a few
-   px; only the straight slant angle breathes slightly. */
+/* Single shell: the top tucks 8px behind the top bar and the right side is
+   bled to the screen edge, so only the free bottom-left corner rounds. */
 .lazer-song-filter-stack::before {
   content: "";
   position: absolute;
@@ -3181,35 +2787,19 @@ html[data-ui="lazer"] {
   opacity: 0.7;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 0;
-  clip-path: polygon(32px 0, 100% 0, 100% 100%, 14.9px 100%, 13.7px calc(100% - 0.2px), 12.7px calc(100% - 0.7px), 11.8px calc(100% - 1.4px), 11.2px calc(100% - 2.4px), 10.9px calc(100% - 3.5px), 10.9px calc(100% - 4.7px));
+  border-radius: 0 0 0 3px;
 }
 
-/* --- Search row: inset parallelogram field with Slant Fillet corners.
-   Every control in the box now shares the shell's OWN 10.1° left-edge
-   slant (match degrees, not widths): the shell's straight run is 26px
-   over 146.5px, θ = atan(26/146.5) ≈ 10.1°, so each element shifts
-   S = H x tan10.1°. The tall search field leans exactly like the short
-   pills and bar. Search H = 45px (8 + 15 padding + ~20px 16px
-   upright line + 2px border): S = 8.0px. All four joints are R6 circular
-   fillets (R/H = 6/45 = 0.133, matching the pills' 4/28-30 ratio so the
-   roundness reads the same): obtuse joints (TL/BR, φ=100.1°)
-   T = 5.03px, acute joints (TR/BL, φ=79.9°) T = 7.16px, arcs sampled
-   every ~20° (travel flows -70° -> 0° -> 100° -> 180° -> -80° with no
-   flat, kink, or reversal).
-   No visible border: clip-path cuts the slanted sides. Fill is flat
-   opaque #2D3538 (no sheen, so the exact hex reads); the border stays
-   1px transparent to preserve the measured box height. Focus keeps the
-   same fill — the pink magnifier signals focus (a border-color change
-   would paint pink top/bottom lines with cut sides).
-   Clearance: text top (y=8) needs 6.6px -> 16px input padding, matching
-   the label pills so the search, star, and sort rows' text all starts at
-   the same x; icon at right:18px clears the ~4.0px inset at its height. */
+/* --- Search row: rectangular field, 3px corners. Fill is flat opaque
+   #2D3538 (no sheen, so the exact hex reads); the border stays 1px
+   transparent to preserve the measured box height. Focus keeps the same
+   fill — the pink magnifier signals focus. 16px input padding matches the
+   label pills so the search, star, and sort rows' text all start at the
+   same x. */
 .lazer-song-filter-stack .lazer-song-search {
   background: #2D3538;
   border: 1px solid transparent;
-  border-radius: 8px;
-  clip-path: polygon(7.1px 4.9px, 7.8px 3.0px, 9.2px 1.4px, 11.0px 0.4px, 13.0px 0px, calc(100% - 7.2px) 0px, calc(100% - 5.4px) 0.3px, calc(100% - 3.9px) 1.0px, calc(100% - 2.6px) 2.1px, calc(100% - 1.6px) 3.6px, calc(100% - 1.2px) 5.3px, calc(100% - 1.3px) 7.1px, calc(100% - 7.1px) calc(100% - 4.9px), calc(100% - 7.8px) calc(100% - 3.0px), calc(100% - 9.2px) calc(100% - 1.4px), calc(100% - 11.0px) calc(100% - 0.4px), calc(100% - 13.0px) 100%, 7.2px 100%, 5.4px calc(100% - 0.3px), 3.9px calc(100% - 1.0px), 2.6px calc(100% - 2.1px), 1.6px calc(100% - 3.6px), 1.2px calc(100% - 5.3px), 1.3px calc(100% - 7.1px));
+  border-radius: 3px;
 }
 
 .lazer-song-filter-stack .lazer-song-search:focus-within {
@@ -3248,38 +2838,27 @@ html[data-ui="lazer"] {
   color: rgba(255, 255, 255, 0.8);
 }
 
-/* --- Star row: parallelogram label pill + parallelogram gradient bar. --- */
+/* --- Star row: label pill + gradient bar. --- */
 .lazer-song-filter-star {
   gap: 6px;
   padding: 0;
   border-bottom: none;
-  /* Track the slant: the row top sits at stack y = 51 (::before y = 59),
-     where the shell edge is at 32 - 59×tan10.1° = 21.5px, while the
-     label/bar slant line-corners sit at P + 5.3 — so margin-left: -5.8px
-     moves the row from P = 24 to P = 18.2 for a ~2px visual gap. The
-     stretched flex item grows left; the right edge stays flush. */
-  margin-left: -5.8px;
 }
 
 /* Star label: same H = 30px box as the gradient bar (6 + 6 padding +
    ~16px 12px-type line + 2px border), so label and slider stand equally
-   tall. Same 10.1° on its own box: S = 30 x tan10.1° = 5.3px, R4
-   fillets (R/H = 4/30 = 0.133): obtuse T = 3.36px, acute T = 4.77px,
-   arcs every ~20° (travel -70° -> 0° -> 100° -> 180° -> -80°) — the same
-   polygon as the bar below. Borders transparent; 16px padding clears
-   ~4px. */
+   tall. Borders transparent. */
 .lazer-song-filter-star .lazer-filter-tab {
   padding: 6px 16px;
   font-size: 12px;
   background: #384247;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 3px;
   box-shadow: none;
-  clip-path: polygon(4.7px 3.3px, 5.2px 2.0px, 6.1px 0.9px, 7.3px 0.2px, 8.7px 0px, calc(100% - 4.8px) 0px, calc(100% - 3.6px) 0.2px, calc(100% - 2.6px) 0.7px, calc(100% - 1.7px) 1.4px, calc(100% - 1.1px) 2.4px, calc(100% - 0.8px) 3.5px, calc(100% - 0.8px) 4.7px, calc(100% - 4.7px) calc(100% - 3.3px), calc(100% - 5.2px) calc(100% - 2.0px), calc(100% - 6.1px) calc(100% - 0.9px), calc(100% - 7.3px) calc(100% - 0.2px), calc(100% - 8.7px) 100%, 4.8px 100%, 3.6px calc(100% - 0.2px), 2.6px calc(100% - 0.7px), 1.7px calc(100% - 1.4px), 1.1px calc(100% - 2.4px), 0.8px calc(100% - 3.5px), 0.8px calc(100% - 4.7px));
 }
 
 /* Star slider: the WHOLE box is the slider. The rainbow gradient lives
-   on the bar (full border-box bleed, cut by the slant polygon). Fixed
+   on the bar (full border-box bleed). Fixed
    H = 30px (explicit height — every child is absolutely positioned, so
    nothing in flow defines it; border: 0 and zero vertical padding make
    the padding box coincide with the border box under either box model).
@@ -3291,12 +2870,8 @@ html[data-ui="lazer"] {
    falls at the box middle; top/bottom: 0 of the border-coincident
    padding box for exact full height. Stacked above the track, each with
    its own pointer handlers.
-   S = 30 x tan10.1° = 5.3px, R4 (obtuse T = 3.36px, acute T = 4.77px)
-   on bar and boxes alike. 10px side padding sets the boxes' end stops
-   clear of the ~5px slant insets. Border stays transparent: the slant is
-   a clip-path cut, so a visible border would paint top/bottom lines with
-   cut sides. overflow: hidden keeps travelling boxes and dims inside the
-   box (and inside the plain 6px rounded box at the mobile breakpoint). */
+   Bar and boxes share the 3px corner. overflow: hidden keeps travelling
+   boxes and dims inside the box. */
 .lazer-song-filter-star .lazer-starbar {
   position: relative;
   overflow: hidden;
@@ -3304,18 +2879,16 @@ html[data-ui="lazer"] {
   padding: 0 10px;
   background: linear-gradient(90deg, #2563eb 0%, #06b6d4 16%, #22c55e 30%, #a3e635 42%, #facc15 52%, #fb923c 61%, #ef4444 70%, #ec4899 79%, #8b5cf6 89%, #3b82f6 100%);
   border: 0;
-  border-radius: 6px;
+  border-radius: 3px;
   box-shadow: none;
-  clip-path: polygon(4.7px 3.3px, 5.2px 2.0px, 6.1px 0.9px, 7.3px 0.2px, 8.7px 0px, calc(100% - 4.8px) 0px, calc(100% - 3.6px) 0.2px, calc(100% - 2.6px) 0.7px, calc(100% - 1.7px) 1.4px, calc(100% - 1.1px) 2.4px, calc(100% - 0.8px) 3.5px, calc(100% - 0.8px) 4.7px, calc(100% - 4.7px) calc(100% - 3.3px), calc(100% - 5.2px) calc(100% - 2.0px), calc(100% - 6.1px) calc(100% - 0.9px), calc(100% - 7.3px) calc(100% - 0.2px), calc(100% - 8.7px) 100%, 4.8px 100%, 3.6px calc(100% - 0.2px), 2.6px calc(100% - 0.7px), 1.7px calc(100% - 1.4px), 1.1px calc(100% - 2.4px), 0.8px calc(100% - 3.5px), 0.8px calc(100% - 4.7px));
 }
 
 /* Star number boxes: travelling slider handles, fixed 52px wide so
    numbers and the ∞ symbol share one width (12px side padding fits
    "10.0" with room). Absolute caps exactly filling the bar (top:0 /
    bottom:0 of the border-coincident padding box — no margins, no
-   overbleed needed). Same 10.1° R4 polygon as the bar (S = 5.3px,
-   obtuse T = 3.36px, acute T = 4.77px), so caps and bar read as one
-   family. Opaque #15191c, white text, centered. Centered on their bound
+   overbleed needed). 3px corners like the bar, so caps and bar read as
+   one family. Opaque #15191c, white text, centered. Centered on their bound
    via inline min()/max() style (2.4em ≈ half the 52px box); each carries
    its own pointer handlers (left = min, right = max) with
    touch-action: none and an ew-resize cursor. */
@@ -3333,10 +2906,10 @@ html[data-ui="lazer"] {
   background: #15191c;
   padding: 1px 12px;
   border-color: transparent;
+  border-radius: 3px;
   cursor: ew-resize;
   touch-action: none;
   user-select: none;
-  clip-path: polygon(4.7px 3.3px, 5.2px 2.0px, 6.1px 0.9px, 7.3px 0.2px, 8.7px 0px, calc(100% - 4.8px) 0px, calc(100% - 3.6px) 0.2px, calc(100% - 2.6px) 0.7px, calc(100% - 1.7px) 1.4px, calc(100% - 1.1px) 2.4px, calc(100% - 0.8px) 3.5px, calc(100% - 0.8px) 4.7px, calc(100% - 4.7px) calc(100% - 3.3px), calc(100% - 5.2px) calc(100% - 2.0px), calc(100% - 6.1px) calc(100% - 0.9px), calc(100% - 7.3px) calc(100% - 0.2px), calc(100% - 8.7px) 100%, 4.8px 100%, 3.6px calc(100% - 0.2px), 2.6px calc(100% - 0.7px), 1.7px calc(100% - 1.4px), 1.1px calc(100% - 2.4px), 0.8px calc(100% - 3.5px), 0.8px calc(100% - 4.7px));
 }
 
 .lazer-song-filter-star .lazer-starbar-track {
@@ -3354,53 +2927,25 @@ html[data-ui="lazer"] {
   border-radius: 0;
 }
 
-/* Keyboard focus lands on the track (tabIndex), but the base focus ring
-   is cut by the bar's slant clip — so the number boxes take over focus
-   duty with a pink outline instead (top/bottom edges sit clear of the
-   cut, like the search box rationale). */
+/* Keyboard focus lands on the track (tabIndex); the number boxes show it
+   with a pink outline. */
 .lazer-song-filter-star .lazer-starbar:focus-within .lazer-starbar-value {
   border-color: var(--lazer-pink, #e967a1);
 }
 
-/* --- Sort/group/collection row: parallelogram labels + dropdowns. --- */
+/* --- Sort/group/collection row: joined label + dropdown pairs. --- */
 .lazer-song-filter-row {
   background: transparent;
   padding-top: 0;
-  /* Track the slant like the star row: row top at stack y = 85
-     (::before y = 93), shell edge at 32 - 93×tan10.1° = 15.4px, pills
-     at P + 5.0 — so margin-left: -11.6px moves the row from P = 24 to
-     P = 12.4 for the same ~2px visual gap as the Star row above.
-     Dropdown popups shift with the row (they anchor to their wrappers
-     inside it). The tall Sort menu's bottom-left R8 fillet (S=24)
-     overhangs ~4px left of the right column — the column is
-     overflow-visible (see SongSelect.tsx) so the fillet paints whole. */
-  margin-left: -11.6px;
 }
 
 /* Sort/group/collection: each label pill and its dropdown are JOINED
-   into one unit (gap: 0 in the markup). Both keep the same 10.1° outer
-   slant lean (H = 28px, S = 5.0px) with the left-side R4 cornering
-   throughout. The INNER joint is a SLANTED ROUNDED OVERLAP: the label's
-   right end leans at the same 10.1° (5px run over H=28, top wider) with
-   baked R4 rounds where it meets the top/bottom edges — TR is the acute
-   79.9° joint (T = 4/tan(40°) ≈ 4.8px), BR the obtuse 100.1° joint
-   (T = 4/tan(50°) ≈ 3.4px), arcs sampled every ~25° so segment angles flow
-   0° -> 10° -> 30° -> 50° -> 70° -> 90° -> 100° (slant) -> 110° -> 130° ->
-   150° -> 170° -> 180° with no flat or kink. The select nests 12px
-   underneath the label (margin-left: -12px) so the value box reads as
-   tucked under the label's slanted rounded end, seamlessly one control.
-   The select's OUTER right end carries the SAME R4 cornering as the left
-   side (same 10.1° slant, same R4 arcs) so both ends of the pair round
-   identically. The label paints above (position + z-index, opaque fill);
-   the select's left slanted divider hides fully in the overlap. The
-   select's left padding and min-width are bumped by the same 7px delta
-   (21->28, 101->108) so its content and right edge stay put. CRUCIAL:
-   border-radius stays DIRECTIONAL — it rounds the painted background even
-   inside the clip-path, so the label keeps 6px 0 0 6px and the select
-   0 6px 6px 0 (rounds would show on the dividing edge otherwise).
-   Dropdown popups stay unclipped rectangles (siblings of the clipped
-   buttons; the row has no clip-path). Hover brightens the fill. 16px
-   padding clears the 8.3px max inset. */
+   into one unit (gap: 0 in the markup), H = 28px. Radius is directional:
+   the label rounds its outer-left corners and the select its outer-right
+   corners, so the shared dividing edge stays square. The label paints
+   above the select (position + z-index, opaque fill). Dropdown popups are
+   siblings of the buttons, so nothing here clips them. Hover brightens the
+   fill. */
 .lazer-song-filter-row .lazer-filter-tab {
   position: relative;
   z-index: 1;
@@ -3408,20 +2953,18 @@ html[data-ui="lazer"] {
   font-size: 12px;
   background: #384247;
   border: 1px solid transparent;
-  border-radius: 6px 0 0 6px;
+  border-radius: 3px 0 0 3px;
   box-shadow: none;
-  clip-path: polygon(4.4px 3.3px, 4.9px 2.0px, 5.8px 0.9px, 7.0px 0.2px, 8.3px 0px, calc(100% - 4.8px) 0px, calc(100% - 3.4px) 0.2px, calc(100% - 2.2px) 0.9px, calc(100% - 1.3px) 2px, calc(100% - 0.8px) 3.3px, calc(100% - 0.8px) 4.7px, calc(100% - 4.4px) calc(100% - 3.3px), calc(100% - 4.9px) calc(100% - 2px), calc(100% - 5.8px) calc(100% - 0.9px), calc(100% - 7px) calc(100% - 0.2px), calc(100% - 8.3px) 100%, 8.3px 100%, 3.6px calc(100% - 0.2px), 2.6px calc(100% - 0.7px), 1.7px calc(100% - 1.4px), 1.1px calc(100% - 2.4px), 0.8px calc(100% - 3.5px), 0.8px calc(100% - 4.7px));
 }
 
 .lazer-song-filter-row .lazer-filter-select {
-  padding: 5px 16px 5px 28px;
+  padding: 5px 16px;
   font-size: 12px;
-  min-width: 108px;
-  margin-left: -12px;
+  min-width: 96px;
+  margin-left: 0;
   background: #22272a;
   border: 1px solid transparent;
-  border-radius: 0 6px 6px 0;
-  clip-path: polygon(5px 0px, calc(100% - 4.8px) 0px, calc(100% - 3.6px) 0.2px, calc(100% - 2.6px) 0.7px, calc(100% - 1.7px) 1.4px, calc(100% - 1.1px) 2.4px, calc(100% - 0.8px) 3.5px, calc(100% - 0.8px) 4.7px, calc(100% - 4.4px) calc(100% - 3.3px), calc(100% - 4.9px) calc(100% - 2.0px), calc(100% - 5.8px) calc(100% - 0.9px), calc(100% - 7.0px) calc(100% - 0.2px), calc(100% - 8.3px) 100%, 0px 100%);
+  border-radius: 0 3px 3px 0;
 }
 
 .lazer-song-filter-row .lazer-filter-select:hover {
@@ -3429,112 +2972,54 @@ html[data-ui="lazer"] {
   background: #2b3236;
 }
 
-/* Sort/group/collection dropdown POPUPS: "/" parallelograms at 10.1°
-   (same lean as the row pills), with Slant Fillet R8 corners baked into
-   the clip-path on ALL FOUR joints. TL/BR are the obtuse joints
-   (φ=100.1°): T = 8/tan(50.05°) = 6.7px. TR/BL are the acute joints
-   (φ=79.9°): T = 8/tan(39.95°) = 9.6px. All arcs sampled every ~20°
-   (travel flows monotonically, no flat/kink/reversal). The slant offset
-   is per-menu via --dd-slant (S = menu H x tan10.1°, set inline from
-   the option count; H = n*21+10 for 21px rows, no gaps, + 10px
-   chrome; θ=10.1°, tanθ≈0.178: Sort n=6 H=136 S=24, Group/Collection
-   n=3 H=73 S=13). Panel fill is #22272a, painted on ::before (see below)
-   so the "/" clip never touches the rows. The menu box itself is
-   widened to W+S (left: calc(-S), right: 0) around the W-wide pair, so
-   the painted panel top (S..100% of the box = 0..W of the pair) sits
-   flush under the label+select pair and the bottom (0..100%-S) shifts
-   left by exactly S — same top/bottom width W, left edge collinear
-   with the pills' left slant line, a true parallelogram. Each
-   selected/hovered option paints its own "/" pill (::before with the
-   same baked R4 Slant Fillet clip-path as the pills above, rescaled to
-   the 21px rows, bg-[#2e7fc4]) exactly one option tall; rows touch with
-   no gaps. Rows are staggered with per-row side margins (menuShiftFor in
-   SongSelect, rankingOptMargins in SongSelectLeftPanel: ML = S/2 +
-   ((n-1)/2 - i) x step, MR = S - ML, step = 21 x S / menuH), so every
-   pill box follows the panel lean and the painted pill lands ~2px inside both slanted panel
-   edges — top pill furthest right, text column leaning with the panel
-   instead of protruding past its left edge. (Step MUST be 21 x S/menuH:
-   S/n steps the full slant over only the row band and leans ~0.8°
-   steeper than the panel.) Shift cancels
-   (ML+MR = S), so all pills share one identical width regardless of
-   label length.
-   border-radius is 0 on the menu element itself: the
-   clip alone defines the corners (a radius would round the painted
-   background inside the clip and fight the baked arcs). (box-shadow
-   utilities are inert here: clip-path clips shadows away.) */
+/* Sort/group/collection + ranking Scope/Sort dropdown POPUPS: plain
+   rectangles flush under the label+select pair, 3px corners. Panel fill
+   is #22272a, painted on ::before behind the rows. Each selected/hovered
+   option paints its own 3px-round highlight (::before, #2e7fc4) exactly
+   one option tall; rows touch with no gaps. */
 :is(.lazer-song-filter-row, .lazer-ranking-filter-row) .lazer-filter-menu {
-  /* Parallelogram overhang: the box is W+S wide (left extends S past the
-     wrapper, right flush) so the painted panel top lands exactly on the
-     combined pair width W while the bottom shifts left by S. The tall
-     wedge Sort menu (S=24) overhangs ~4px left of the right column at the
-     -11.6px slant hug — the column is overflow-visible so the
-     bottom-left fillet paints whole. (Ranking Scope/Sort menus overhang
-     less and sit inside the left panel.) */
-  left: calc(var(--dd-slant, 20px) * -1);
+  left: 0;
   right: 0;
   margin-left: 0;
   margin-right: 0;
-  border-radius: 0;
+  border-radius: 3px;
   background: transparent;
   border: 0;
-  /* Panel chrome only: rows carry their own staggered side margins (set
-     inline in SongSelect) so horizontal padding stays 0; vertical
-     padding is minimal and rows touch (no gaps). */
+  /* Panel chrome only: rows carry their own 5px side margins, so
+     horizontal padding stays 0; vertical padding is minimal and rows
+     touch (no gaps). */
   padding: 5px 0;
 }
-/* Panel backdrop paints on ::before (same pattern as
-   .lazer-song-filter-stack::before) so the "/" clip NEVER clips the
-   option pills — previously the clip sat on the element itself and cut
-   the highlight flat on the left side. The menu (z-40, absolute) forms
-   the stacking context; ::before at z-index:-1 sits behind the rows
-   but above the page. */
+/* Panel backdrop paints on ::before. The menu (z-40, absolute) forms the
+   stacking context; ::before at z-index:-1 sits behind the rows but above
+   the page. */
 :is(.lazer-song-filter-row, .lazer-ranking-filter-row) .lazer-filter-menu::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   background: #22272a;
-  /* No border: a border follows the unclipped box and leaves a fringe
-     sliver along the clipped top edge. The flat bg step is the edge. */
   border: 0;
-  clip-path: polygon(1.7px calc(100% - 9.4px), calc(var(--dd-slant, 20px) - 1.2px) 6.6px, calc(var(--dd-slant, 20px) - 0.2px) 4.0px, calc(var(--dd-slant, 20px) + 1.6px) 1.9px, calc(var(--dd-slant, 20px) + 4.0px) 0.5px, calc(var(--dd-slant, 20px) + 6.7px) 0px, calc(100% - 9.6px) 0px, calc(100% - 7.3px) 0.3px, calc(100% - 5.2px) 1.3px, calc(100% - 3.4px) 2.9px, calc(100% - 2.2px) 4.8px, calc(100% - 1.6px) 7.1px, calc(100% - 1.7px) 9.4px, calc(100% - var(--dd-slant, 20px) + 1.2px) calc(100% - 6.6px), calc(100% - var(--dd-slant, 20px) + 0.2px) calc(100% - 4.0px), calc(100% - var(--dd-slant, 20px) - 1.6px) calc(100% - 1.9px), calc(100% - var(--dd-slant, 20px) - 4.0px) calc(100% - 0.5px), calc(100% - var(--dd-slant, 20px) - 6.7px) 100%, 9.6px 100%, 7.3px calc(100% - 0.3px), 5.2px calc(100% - 1.3px), 3.4px calc(100% - 2.9px), 2.2px calc(100% - 4.8px), 1.6px calc(100% - 7.1px));
+  border-radius: 3px;
 }
-/* Option rows: each paints its own "/" parallelogram pill on ::before
-   with the SAME baked Slant Fillet R4 cornering as the row pills above
-   (no skewX — skew shears the border-radius into ellipses, which is why
-   the corners read wrong). Geometry is the label-pill construction
-   rescaled to the 21px option rows: H = 21px (12px text, leading-tight
-   ~15px + 2x3px padding), S_opt = 21 x tan10.1° ≈ 3.7px, R4
-   (R/H = 0.19): obtuse joints (TL/BR, φ=100.1°) T = 4/tan(50.05°) ≈
-   3.4px, acute joints (TR/BL, φ=79.9°) T = 4/tan(39.95°) ≈ 4.8px, arcs
-   sampled every ~20° (travel flows 0° -> 90° -> 100° -> 180° -> 280° ->
-   360° with no flat, kink, or reversal). isolation keeps ::before
-   behind the row text. Only the active/hovered row paints, so stacked
-   rows can touch vertically with no gaps while the pill stays exactly
-   one option tall. Rows are staggered with per-row side margins
-   (menuShiftFor / rankingOptMargins: ML = S/2 + ((n-1)/2 - i) x step,
-   MR = S - ML, step = 21 x S/menuH, total S) so every pill box sits flush
-   against the slanted panel lean and the PAINTED pill lands ~2px
-   inside both slanted panel edges — top pill furthest right, text
-   column leaning with the panel. Shift cancels, so every pill
-   shares one identical width regardless of label length. px-3 (12px)
-   text padding clears the 7.1px max clip inset. */
+/* Option rows: isolation keeps ::before behind the row text. Only the
+   active/hovered row paints, so stacked rows can touch vertically with no
+   gaps while the highlight stays exactly one option tall. */
 :is(.lazer-song-filter-row, .lazer-ranking-filter-row) .lazer-filter-menu .lazer-filter-opt {
   position: relative;
   isolation: isolate;
   /* Layout is owned HERE (unlayered author CSS beats layered Tailwind
-     utilities): block + explicit width fills the menu minus the stagger
+     utilities): block + explicit width fills the menu minus the 5px side
      margins — never shrink-wraps, never overflows, so short ("BPM") and
-     long ("Date Added") labels get identical pill widths that run all the
-     way to the right panel edge (2px inset, staggered with the "/" lean).
+     long ("Date Added") labels get identical highlight widths.
      NOTE: <button> shrink-wraps even with display:block + width:auto
      (verified: div fills 177px, button shrink to ~48-89px content width),
-     so width MUST stay explicit: 100% minus the per-menu --dd-slant
-     (ML+MR = S, set inline per row), giving a uniform W-wide pill column.
-     nowrap keeps every row one line tall so selected/hover pills stay
-     the same height too. Do not rely on flex utilities for these rows. */
+     so width MUST stay explicit. nowrap keeps every row one line tall so
+     selected/hover highlights stay the same height too. Do not rely on
+     flex utilities for these rows. */
   display: block;
-  width: calc(100% - var(--dd-slant, 20px));
+  width: calc(100% - 10px);
+  margin: 0 5px;
   box-sizing: border-box;
   text-align: left;
   white-space: nowrap;
@@ -3550,12 +3035,8 @@ html[data-ui="lazer"] {
   inset: 0;
   z-index: -1;
   border: 0;
-  border-radius: 0;
+  border-radius: 3px;
   transform: none;
-  /* Baked R4 "/" parallelogram (S_opt ≈ 3.7px over the 21px row):
-     no border-radius here — the clip alone defines the corners, exactly
-     like .lazer-filter-tab above. */
-  clip-path: polygon(7.1px 0px, calc(100% - 4.8px) 0px, calc(100% - 3.4px) 0.2px, calc(100% - 2.2px) 0.9px, calc(100% - 1.3px) 2px, calc(100% - 0.8px) 3.3px, calc(100% - 0.8px) 4.7px, calc(100% - 3.1px) calc(100% - 3.3px), calc(100% - 3.6px) calc(100% - 2px), calc(100% - 4.5px) calc(100% - 0.9px), calc(100% - 5.7px) calc(100% - 0.2px), calc(100% - 7.1px) 100%, 4.8px 100%, 3.4px calc(100% - 0.2px), 2.2px calc(100% - 0.9px), 1.3px calc(100% - 2px), 0.8px calc(100% - 3.3px), 0.8px calc(100% - 4.7px), 3.1px 3.3px, 3.6px 2px, 4.5px 0.9px, 5.7px 0.2px);
   background: transparent;
 }
 :is(.lazer-song-filter-row, .lazer-ranking-filter-row) .lazer-filter-menu .lazer-filter-opt.is-active::before {
@@ -3567,72 +3048,10 @@ html[data-ui="lazer"] {
 :is(.lazer-song-filter-row, .lazer-ranking-filter-row) .lazer-filter-menu .lazer-filter-opt.is-active:hover::before {
   background: #2e7fc4;
 }
-/* Row stagger margins are set inline per row (menuShiftFor in
-   SongSelect.tsx, rankingOptMargins in SongSelectLeftPanel.tsx). */
 
 @media (max-width: 768px) {
   .lazer-song-filter-stack {
     margin-left: 0;
-    padding-left: 16px;
-  }
-  .lazer-song-filter-stack::before {
-    clip-path: none;
-    border-radius: 8px;
-  }
-  /* Mobile breakpoint keeps plain rounded boxes: the slant insets are
-     tuned for desktop heights, so slanted clip-paths are dropped. */
-  .lazer-song-filter-stack .lazer-song-search,
-  .lazer-song-filter-star .lazer-filter-tab,
-  .lazer-song-filter-star .lazer-starbar,
-  .lazer-song-filter-row .lazer-filter-tab,
-  .lazer-song-filter-row .lazer-filter-select {
-    clip-path: none;
-  }
-  .lazer-song-filter-stack .lazer-song-search {
-    border-radius: 8px;
-  }
-  .lazer-song-filter-star .lazer-filter-tab,
-  .lazer-song-filter-star .lazer-starbar,
-  .lazer-song-filter-row .lazer-filter-tab,
-  .lazer-song-filter-row .lazer-filter-select {
-    border-radius: 6px;
-  }
-  /* Mobile keeps the joined label+select pair flush: square the inner
-     corners and drop the slant overlap so the two rounded halves meet
-     without a notch. */
-  .lazer-song-filter-row .lazer-filter-tab {
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
-  }
-  .lazer-song-filter-row .lazer-filter-select {
-    margin-left: 0;
-    border-top-left-radius: 0;
-    border-bottom-left-radius: 0;
-  }
-  .lazer-song-filter-star .lazer-starbar-value {
-    clip-path: none;
-    border-radius: 4px;
-  }
-  /* Mobile keeps dropdowns as plain rounded rectangles: no slant
-     overhang (which would clip the narrow column), no stagger — every
-     pill is full menu width minus 5px each side with square skew. */
-  :is(.lazer-song-filter-row, .lazer-ranking-filter-row) .lazer-filter-menu {
-    left: 0;
-  }
-  :is(.lazer-song-filter-row, .lazer-ranking-filter-row) .lazer-filter-menu::before {
-    clip-path: none;
-    border-radius: 8px;
-  }
-  :is(.lazer-song-filter-row, .lazer-ranking-filter-row) .lazer-filter-menu .lazer-filter-opt {
-    margin-left: 5px !important;
-    margin-right: 5px !important;
-    /* Mobile: no slant var (menu left:0, full wrapper width) — explicit
-       width still required (<button> shrink-wraps with width:auto). */
-    width: calc(100% - 10px);
-  }
-  :is(.lazer-song-filter-row, .lazer-ranking-filter-row) .lazer-filter-menu .lazer-filter-opt::before {
-    clip-path: none;
-    border-radius: 4px;
   }
 }
 
@@ -3648,7 +3067,7 @@ html[data-ui="lazer"] {
   width: 400px;
   max-width: calc(100vw - 10px);
   height: 170px;
-  border-radius: 5px;
+  border-radius: 3px;
   overflow: hidden;
   background: #24282f;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
@@ -3816,9 +3235,11 @@ html[data-ui="lazer"] {
 }
 
 .lazer-now-playing-progress-fill {
+  width: 100%;
   height: 100%;
   background: var(--lazer-yellow, #ffd24b);
-  /* Width is eased per-frame in NowPlayingPanel (glide to pressed point);
+  transform-origin: left center;
+  /* Scale is updated directly via transform: scaleX(...) in NowPlayingPanel;
      no CSS transition here so poll updates never chase/restart it. */
 }
 
@@ -3830,35 +3251,14 @@ html[data-ui="lazer"] {
 }
 
 /* ==========================================================================
-   Fluid 1366x768 baseline (--rm-u) for slanted menus.
-   Design px at u = 1 (1366x768); every width/padding scales as N * --rm-u
-   so the perpendicular daylight between slanted sides stays proportional.
-   The rectangular box overlap itself is NOT fixed: ModSelectOverlay computes
-   it live from the measured column height (see modColumnRectGap) so the
-   slanted-perpendicular gap stays G_REF * --rm-u, not -70px at all sizes.
-   At 1366x768 (--rm-u = 1) these equal the legacy fixed px exactly.
+   Fluid 1366x768 baseline (--rm-u) for the Mod Select cards.
+   Design px at u = 1 (1366x768); sizes scale as N * --rm-u. Column widths
+   and the gap between columns are set inline by ModSelectOverlay
+   (PRESET_COL_W_REF, MOD_CATEGORY_COL_W_REF, MOD_COLUMN_GAP_REF_PX), and
+   preset slots fill their column.
    ========================================================================== */
-html[data-ui="lazer"] .mod-col-preset {
-  width: calc(280px * var(--rm-u, 1));
-}
-@media (min-width: 1024px) {
-  html[data-ui="lazer"] .mod-col-preset {
-    width: calc(290px * var(--rm-u, 1));
-  }
-}
-html[data-ui="lazer"] .mod-col-cat {
-  width: calc(460px * var(--rm-u, 1));
-}
-@media (min-width: 1024px) {
-  html[data-ui="lazer"] .mod-col-cat {
-    width: calc(480px * var(--rm-u, 1));
-  }
-}
 html[data-ui="lazer"] .mod-row-card {
   max-width: calc(320px * var(--rm-u, 1));
-}
-html[data-ui="lazer"] .mod-row-preset {
-  max-width: calc(170px * var(--rm-u, 1));
 }
 
 /* Mod Select footer: shares the Song Select footer geometry exactly
@@ -3880,10 +3280,10 @@ html[data-ui="lazer"] .mod-row-preset {
   margin-bottom: 14px;
   padding: 0;
   border: 0;
-  border-radius: 12px;
+  border-radius: 3px;
   background: var(--lazer-back-footer, #DF31AD);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
-  transform: skewX(var(--lazer-shear, -11.31deg));
+  transform: skewX(var(--lazer-shear, 0deg));
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -3891,7 +3291,7 @@ html[data-ui="lazer"] .mod-row-preset {
   filter: brightness(1.08);
 }
 .lazer-mod-select-footer .lazer-footer-cluster > button:first-of-type:active {
-  transform: skewX(var(--lazer-shear, -11.31deg)) scale(0.96);
+  transform: skewX(var(--lazer-shear, 0deg)) scale(0.96);
 }
 .lazer-mod-select-footer .lazer-footer-cluster > button:first-of-type:focus-visible,
 .lazer-mod-mods-wrap:focus-visible {
@@ -3911,7 +3311,7 @@ html[data-ui="lazer"] .mod-row-preset {
   font-size: 17px;
   font-weight: 500;
   letter-spacing: 0.01em;
-  transform: skewX(var(--lazer-unshear, 11.31deg));
+  transform: skewX(var(--lazer-unshear, 0deg));
 }
 .lazer-mod-back-inner svg {
   stroke-width: 2.4;
@@ -3952,9 +3352,9 @@ html[data-ui="lazer"] .mod-row-preset {
   background: #8fe35a;
   border: 1px solid #8fe35a;
   border-bottom: none;
-  border-radius: 10px 10px 5px 5px;
+  border-radius: 3px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
-  transform: skewX(var(--lazer-shear, -11.31deg));
+  transform: skewX(var(--lazer-shear, 0deg));
   transform-origin: center center;
   transition: filter 150ms ease, transform 120ms ease;
 }
@@ -3962,7 +3362,7 @@ html[data-ui="lazer"] .mod-row-preset {
   filter: brightness(1.06);
 }
 .lazer-mod-mods-wrap:active .lazer-mod-mods-slab {
-  transform: skewX(var(--lazer-shear, -11.31deg)) scale(0.96);
+  transform: skewX(var(--lazer-shear, 0deg)) scale(0.96);
 }
 .lazer-mod-mods-inner {
   display: flex;
@@ -3980,7 +3380,7 @@ html[data-ui="lazer"] .mod-row-preset {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   text-align: center;
-  transform: skewX(var(--lazer-unshear, 11.31deg));
+  transform: skewX(var(--lazer-unshear, 0deg));
 }
 .lazer-mod-mods-icon {
   color: #10210f;
@@ -4001,9 +3401,9 @@ html[data-ui="lazer"] .mod-row-preset {
   height: 48px;
   padding: 0 24px;
   border: 1px solid rgba(255, 255, 255, 0.10);
-  border-radius: 12px;
+  border-radius: 3px;
   background: #2c332c;
-  transform: skewX(var(--lazer-shear, -11.31deg));
+  transform: skewX(var(--lazer-shear, 0deg));
   cursor: pointer;
   flex-shrink: 0;
   transition: background 150ms ease, transform 120ms ease;
@@ -4012,7 +3412,7 @@ html[data-ui="lazer"] .mod-row-preset {
   background: #384138;
 }
 .lazer-mod-deselect:active {
-  transform: skewX(var(--lazer-shear, -11.31deg)) scale(0.96);
+  transform: skewX(var(--lazer-shear, 0deg)) scale(0.96);
 }
 .lazer-mod-deselect-inner {
   display: block;
@@ -4021,7 +3421,7 @@ html[data-ui="lazer"] .mod-row-preset {
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
-  transform: skewX(var(--lazer-unshear, 11.31deg));
+  transform: skewX(var(--lazer-unshear, 0deg));
 }
 .lazer-mod-footer-stats {
   align-items: center;

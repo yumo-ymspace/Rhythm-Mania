@@ -19,11 +19,6 @@ export const MIN_HOLD_TICK_INTERVAL_MS = 10;
 export const MAX_HOLD_TICK_INTERVAL_MS = 100;
 export const TICK_BOUNDARY_EPSILON_MS = 0.000001;
 
-export interface HoldTailInterval {
-  startTime: number;
-  endTime: number;
-}
-
 export function resolveHoldTickInterval(value: unknown): number {
   const parsed = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
   return typeof parsed === 'number' && Number.isInteger(parsed) &&

@@ -28,13 +28,6 @@ export const LAZER_HOLD_RULES_VERSION = 3;
  */
 export const HOLD_MEH_CAP_TYPE: JudgementType = 'meh';
 
-export type HoldActionKind =
-  | 'head_hit'
-  | 'head_miss'
-  | 'body_break'
-  | 'tail_hit'
-  | 'tail_miss';
-
 export interface HoldHeadHitResult {
   kind: 'head_hit';
   judgement: JudgementType;

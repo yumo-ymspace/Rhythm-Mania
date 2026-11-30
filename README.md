@@ -9,7 +9,7 @@
 ╚═╝  ╚═╝╚═╝  ╚═╝   ╚═╝      ╚═╝   ╚═╝  ╚═╝╚═╝     ╚═╝╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝╚═╝  ╚═╝
 ```
 
-**RhythmMania** · v1.0.1
+**RhythmMania** · Beta
 
 Browser-native vertical-scroll rhythm game (osu!mania-style, mode 3 only, **1K–10K**).
 
@@ -31,9 +31,9 @@ RhythmMania is an **18+ service**. Minors may not use the game, even with parent
 Hit notes on a vertical playfield in time with music. Import `.osu` / `.osz` / `.zip` mania maps locally, or browse the online catalog (no login). Scores, replays, and settings are **local-only** — there are no accounts, no server leaderboards, and no replay uploads.
 
 - **Playfield:** single WebGL2 renderer (batched quads), equal-width lanes, upscroll/downscroll, scroll speed `1–40` in osu!lazer mania numbers (default `21`, same px/sec on every skin).
-- **Skins:** `argon` (default), `rhythmplus`, `rhythmplus-dynamic`.
-- **Audio:** Web Audio gameplay clock, pre-decoded instant menu sounds, song previews while browsing, optional background video with PI drift sync.
-- **Routes:** `/` menu, `/select`, `/play`, `/results`, `/history`. Unknown and legacy `/profile/*`, `/settings`, and `/skins` routes fall back to menu.
+- **Skins:** `argon` (default), `triangles`, `rhythmplus`, `rhythmplus-dynamic`, and imported `.osk` skins.
+- **Audio:** Web Audio gameplay clock, pre-decoded instant menu sounds, song previews while browsing, optional background video with PI drift sync. On a fresh root-page load, the launch track is decoded and must reach browser media readiness before the start button appears.
+- **Routes:** `/` menu, `/select`, `/play`, `/results`, `/history`. Unknown and retired `/profile/*` and `/settings` routes fall back to the menu.
 
 ## Quick start
 
@@ -71,38 +71,47 @@ Mods include EZ NF HT DC HR SD PF DT NC FI HD Cover FL AT CN RD MR DA CL IN CS H
 
 Replays are timestamped lane frames (schema v3, 1M local frame cap), exportable as a `rhythmmania-replay-export` envelope (64 MiB / 500 records per import, always local-only).
 
+## Audio startup
+
+Audio source modules live together in `src/audio/`.
+
+- `AudioEngine.ts` owns gameplay music, timing, hitsounds, offsets, and latency.
+- `menuSounds.ts` owns decoded menu click sounds.
+- `menuMusic.ts` owns launch-menu music and the browser media readiness check.
+- `previewPlayer.ts` owns Song Select previews.
+
+On a fresh root-page load, `loadingScreen.tsx` keeps the screen black while it decodes the launch track and waits up to 10 seconds for the browser audio element to reach `canplay`/`canplaythrough` readiness. If media readiness is slow or unavailable, it shows a message and reveals the start button after a further 5-second grace period. The click starts the decoded Web Audio buffer immediately when available and retains the HTMLAudio fallback.
+
 ## Settings & storage
 
-Settings sections: General, Gameplay, Visual, Audio, Input, Miscellaneous. Notable defaults: 4K (`D F J K`), scroll `21`, offsets `0 ms`, playfield width `15%` (`5–30%`), `renderDpr 1.5`, skin `argon`.
+Settings sections: General, Gameplay, Visual, Audio, Input, Miscellaneous. Notable defaults: 4K (`D F J K`), scroll `21`, offsets `0 ms`, playfield width `15%` (`5–30%`), render pixel ratio `1.5`, skin `argon`.
 
 | Store | Data |
 | --- | --- |
-| IndexedDB `RhythmManiaDB` v6 | `beatmaps`, `packages`, `backgrounds` |
+| IndexedDB `RhythmManiaDB` v7 | `beatmaps`, `packages`, `skins`, `backgrounds` |
 | `rhythm_mania_v1_settings` | Game settings |
 | `rhythm_mania_v1_play_history` | Local scores + replay frames (limit default 50) |
 | `rhythm_mania_v1_*` | `custom_maps` (legacy), `last_selected_map_id`, `last_diff_by_song`, `favorite_songs`, `catalog_set_metadata`, `mod_presets` |
 
 ## API
 
-No database, no auth, no uploads. Three read-only endpoints:
+No database, no auth, no uploads. One read-only endpoint:
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /api/health` | `ok`, version, timestamp, environment |
-| `GET /api/config` | Mode `[3]`, local leaderboards/replays, catalog + custom maps on |
 | `GET /api/catalog/search` | `q` (required, ≤100 chars), `s` = ranked/loved/graveyard/any; catboy.best primary, Nekoha fallback |
 
 ## Project structure
 
 ```text
-api/_lib/       env, mirrorCatalog, response, replayVerification
-api/config.ts, api/health.ts, api/catalog-router.ts, api/catalog/_search.ts
-public/         avatars/, backgrounds/, icons/, fonts/, sounds/, skin/, beatmaps/, cursor/, sw.js, manifest
-src/            App.tsx, audio/, components/ (+settings/), render/, ruleset/mania/, ui/lazer/, utils/, types.ts
-tests/          Node-only Vitest (~47 files)
+api/_lib/       env, mirrorCatalog, response
+api/catalog-router.ts, api/catalog/_search.ts
+public/         avatars/, icons/, fonts/, sounds/, skin/, sw.js, manifest
+src/            App.tsx, audio/ (+ menu audio and previews), screens/ (boot, global, menu, preplay, gameplay, postplay, settings), settings/, playfield/ (renderer, frame, skins, hudMedia, helpers), ruleset/mania/, ui/lazer/, utils/, types.ts
+tests/          Node-only Vitest (77 files)
 ```
 
-`GameplayCanvas.tsx` owns live + replay sessions. Shared playfield math lives in `src/render/`; the sole renderer is `WebGL2PlayfieldRenderer`.
+`gameplayScreen.tsx` owns live + replay sessions. Shared playfield math lives in `src/playfield/frame/`; the sole renderer is `WebGL2PlayfieldRenderer`.
 
 ---
 

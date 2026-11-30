@@ -14,7 +14,7 @@
  * Boot-time asset preloading for the loading screen.
  *
  * Every bundled file the menu can reach for (menu sounds,
- * skin previews, avatars, cursor, icons) is fetched up front so the HTTP
+ * skin previews, avatars, icons) is fetched up front so the HTTP
  * cache holds full bytes before the first menu renders. Beatmap media from
  * user packages is intentionally excluded: those blobs live in IndexedDB and
  * are unpacked on demand into a small media cache.
@@ -39,8 +39,6 @@ const BOOT_SKIN_PREVIEWS: readonly string[] = [
 
 const BOOT_CHROME: readonly string[] = [
   '/avatars/preset_01.png',
-  '/cursor/cursor.png',
-  '/cursor/cursor-additive.png',
   '/icons/favicon-64.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',

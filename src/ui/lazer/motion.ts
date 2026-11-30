@@ -11,8 +11,8 @@
  */
 
 import { useEffect, useState } from 'react';
-import { isArgonSkin } from '../../render/argonSkin';
-import type { PlayfieldVisualSettings } from '../../render/types';
+import { isArgonSkin } from '../../playfield/skins/argonSkin';
+import type { PlayfieldVisualSettings } from '../../playfield/types';
 
 /** osu!framework Easing.OutQuint — house settle ease. */
 export const LAZER_EASE_OUT_QUINT = [0.22, 1, 0.36, 1] as const;
@@ -30,8 +30,8 @@ export const LAZER_HOVER_WIDTH_SPRING = {
   bounce: 0.35,
 } as const;
 
-export const LAZER_SHEAR_DEG = -11.31;
-export const LAZER_UNSHEAR_DEG = 11.31;
+export const LAZER_SHEAR_DEG = 0;
+export const LAZER_UNSHEAR_DEG = 0;
 /** WEDGE_WIDTH / BUTTON_AREA_HEIGHT (20 / 100). */
 export const LAZER_MENU_WEDGE = 0.2;
 

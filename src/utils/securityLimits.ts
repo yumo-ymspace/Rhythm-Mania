@@ -32,7 +32,7 @@ import {
   PLAYFIELD_WIDTH_MIN,
   SCROLL_SPEED_MAX,
   SCROLL_SPEED_MIN,
-} from '../components/settings/defaultSettings';
+} from '../settings/defaultSettings';
 
 // SECURITY LIMIT CONSTANTS
 export const MAX_COMPRESSED_SIZE_BYTES = 100 * 1024 * 1024; // 100 MB max compressed size for .osz
@@ -394,7 +394,6 @@ export function sanitizeSettings(parsed: unknown, defaultSettings: GameSettings)
     uncappedMenuMotion: Boolean(settings.uncappedMenuMotion),
     showPenarDuringPlay: settings.showPenarDuringPlay !== undefined ? Boolean(settings.showPenarDuringPlay) : (defaultSettings.showPenarDuringPlay ?? true),
     localDisplayName: sanitizeDisplayName(settings.localDisplayName, '', 32),
-    menuCursorEnabled: settings.menuCursorEnabled !== undefined ? Boolean(settings.menuCursorEnabled) : (defaultSettings.menuCursorEnabled ?? true),
     difficultyAdjust: isRecord(settings.difficultyAdjust)
       ? {
           overallDifficulty: settings.difficultyAdjust.overallDifficulty !== undefined

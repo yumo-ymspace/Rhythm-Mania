@@ -16,8 +16,8 @@ import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import App from './App.tsx';
 import './index.css';
-import { preloadMenuSounds } from './utils/menuSounds';
-import { preloadMenuMusic } from './utils/menuMusic';
+import { preloadMenuSounds } from './audio/menuSounds';
+import { preloadMenuMusic } from './audio/menuMusic';
 import { mainAudio } from './audio/AudioEngine';
 
 // Fetch + decode the first-menu cookie sounds (plus the global UI click)

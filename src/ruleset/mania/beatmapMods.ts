@@ -313,55 +313,35 @@ export function isRandomMod(mods?: string[] | null): boolean {
   return mods.some((m) => m.toUpperCase() === 'RD' || m.toUpperCase() === 'RANDOM');
 }
 
-/**
- * Checks if Wind Up (WU) mod is active in the provided mod list.
- */
+function hasNamedMod(mods: string[] | null | undefined, ...names: string[]): boolean {
+  return mods?.some((mod) => names.includes(mod.toUpperCase())) ?? false;
+}
+
 export function isWindUpMod(mods?: string[] | null): boolean {
-  if (!mods) return false;
-  return mods.some((m) => m.toUpperCase() === 'WU' || m.toUpperCase() === 'WINDUP');
+  return hasNamedMod(mods, 'WU', 'WINDUP');
 }
 
-/**
- * Checks if Wind Down (WD) mod is active in the provided mod list.
- */
 export function isWindDownMod(mods?: string[] | null): boolean {
-  if (!mods) return false;
-  return mods.some((m) => m.toUpperCase() === 'WD' || m.toUpperCase() === 'WINDDOWN');
+  return hasNamedMod(mods, 'WD', 'WINDDOWN');
 }
 
-/**
- * Checks if Adaptive Speed (AS) mod is active in the provided mod list.
- */
 export function isAdaptiveSpeedMod(mods?: string[] | null): boolean {
-  if (!mods) return false;
-  return mods.some((m) => m.toUpperCase() === 'AS' || m.toUpperCase() === 'ADAPTIVESPEED');
+  return hasNamedMod(mods, 'AS', 'ADAPTIVESPEED');
 }
 
-/**
- * Checks if Muted (MU) mod is active in the provided mod list.
- */
 export function isMutedMod(mods?: string[] | null): boolean {
-  if (!mods) return false;
-  return mods.some((m) => m.toUpperCase() === 'MU' || m.toUpperCase() === 'MUTED');
+  return hasNamedMod(mods, 'MU', 'MUTED');
 }
 
-/**
- * Checks if Cinema (CN) mod is active in the provided mod list.
- */
 export function isCinemaMod(mods?: string[] | null): boolean {
-  if (!mods) return false;
-  return mods.some((m) => m.toUpperCase() === 'CN' || m.toUpperCase() === 'CINEMA');
+  return hasNamedMod(mods, 'CN', 'CINEMA');
 }
 
-/**
- * Checks if Accuracy Challenge (AC) mod is active in the provided mod list.
- */
 export function isAccuracyChallengeMod(mods?: string[] | null): boolean {
-  if (!mods) return false;
-  return mods.some((m) => {
-    const u = m.toUpperCase();
-    return u === 'AC' || u === 'ACCURACYCHALLENGE' || u.startsWith('AC:') || u.startsWith('AC_');
-  });
+  return mods?.some((mod) => {
+    const upper = mod.toUpperCase();
+    return upper === 'AC' || upper === 'ACCURACYCHALLENGE' || upper.startsWith('AC:') || upper.startsWith('AC_');
+  }) ?? false;
 }
 
 /**

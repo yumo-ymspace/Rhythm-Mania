@@ -13,7 +13,7 @@
 import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react';
 import { useMemo } from 'react';
 import { APP_VERSION } from '../../version';
-import { beatPeriodSeconds, LAZER_PINK_LIGHT, useLazerReducedMotion } from './motion';
+import { beatPeriodSeconds, useLazerReducedMotion } from './motion';
 
 export const LAZER_COOKIE_BAR_COUNT = 72;
 export const LAZER_COOKIE_TITLE = 'Rhythm Mania';
@@ -30,33 +30,6 @@ function splitCookieLabel(label: string): { title: string; version: string } {
   const match = trimmed.match(/^(.*?)\s+(v\S.*|latest(?:\s+.*)?|beta(?:\s+.*)?|alpha(?:\s+.*)?|preview(?:\s+.*)?|rc(?:\s+.*)?|stable(?:\s+.*)?|next(?:\s+.*)?|dev(?:\s+.*)?|nightly(?:\s+.*)?|canary(?:\s+.*)?|\d[\w.\-]*(?:\s+.*)?)\s*$/i);
   if (match) return { title: (match[1] ?? '').trim() || trimmed, version: (match[2] ?? '').trim() };
   return { title: trimmed, version: '' };
-}
-
-type TriangleSpec = { cx: number; cy: number; r: number; rot: number; opacity: number };
-
-const INNER_TRIANGLES: readonly TriangleSpec[] = [
-  { cx: 50, cy: 46, r: 34, rot: 0, opacity: 0.34 },
-  { cx: 38, cy: 58, r: 22, rot: 18, opacity: 0.28 },
-  { cx: 66, cy: 40, r: 18, rot: -12, opacity: 0.3 },
-  { cx: 58, cy: 68, r: 16, rot: 8, opacity: 0.22 },
-  { cx: 28, cy: 36, r: 14, rot: -22, opacity: 0.26 },
-  { cx: 74, cy: 62, r: 20, rot: 26, opacity: 0.24 },
-  { cx: 46, cy: 28, r: 12, rot: 6, opacity: 0.2 },
-  { cx: 32, cy: 72, r: 10, rot: -8, opacity: 0.22 },
-  { cx: 70, cy: 24, r: 11, rot: 14, opacity: 0.18 },
-  { cx: 22, cy: 52, r: 9, rot: 30, opacity: 0.2 },
-  { cx: 80, cy: 48, r: 13, rot: -18, opacity: 0.22 },
-  { cx: 54, cy: 80, r: 15, rot: 4, opacity: 0.18 },
-];
-
-function trianglePoints(cx: number, cy: number, r: number, rotDeg: number): string {
-  const rot = (rotDeg * Math.PI) / 180;
-  const pts: string[] = [];
-  for (let i = 0; i < 3; i++) {
-    const a = rot + -Math.PI / 2 + (i * 2 * Math.PI) / 3;
-    pts.push(`${(cx + Math.cos(a) * r).toFixed(2)},${(cy + Math.sin(a) * r).toFixed(2)}`);
-  }
-  return pts.join(' ');
 }
 
 export function idleSpectrum(index: number, count: number = LAZER_COOKIE_BAR_COUNT): number {
@@ -149,18 +122,6 @@ export function LazerCookie({
       )}
       {showDisc && (
       <div className="lazer-cookie-disc">
-        <svg className="lazer-cookie-triangles" viewBox="0 0 100 100" aria-hidden="true">
-          {INNER_TRIANGLES.map((tri, i) => (
-            <polygon
-              key={i}
-              points={trianglePoints(tri.cx, tri.cy, tri.r, tri.rot)}
-              fill="none"
-              stroke={LAZER_PINK_LIGHT}
-              strokeWidth="0.7"
-              opacity={tri.opacity}
-            />
-          ))}
-        </svg>
         <span className="lazer-cookie-mark">
           <span className="lazer-cookie-title">{title}</span>
           {version && <span className="lazer-cookie-version">{version}</span>}
@@ -190,8 +151,12 @@ export function LazerCookie({
         type="button"
         {...shared}
         onClick={onClick}
-        onMouseEnter={() => onHoverChange?.(true)}
-        onMouseLeave={() => onHoverChange?.(false)}
+        {...(onHoverChange
+          ? {
+              onMouseEnter: () => onHoverChange(true),
+              onMouseLeave: () => onHoverChange(false),
+            }
+          : {})}
       >
         {content}
       </button>

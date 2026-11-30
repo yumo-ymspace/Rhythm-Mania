@@ -15,7 +15,6 @@ import { type ColumnJudgementCounts, type JudgementType } from '../types';
 export interface ColumnJudgementRow extends ColumnJudgementCounts {
   total: number;
 }
-
 /**
  * One display row per column (0..keyCount-1), zero-filled where the score
  * state has no entry, with the per-column judgement total attached.
@@ -49,8 +48,6 @@ export function buildColumnJudgementRows(
   }
   return rows;
 }
-import { UnstableRateAccumulator } from './unstableRateAccumulator';
-
 /**
  * Initializes one ColumnJudgementCounts object for each key/column (0 to keyCount - 1).
  */
@@ -117,19 +114,4 @@ export function incrementColumnJudgement(
       entry.missCount++;
       break;
   }
-}
-
-/**
- * Calculates Unstable Rate (UR) as population standard deviation of finite signed millisecond errors times 10:
- * mean = sum(errors) / count
- * UR = sqrt(sum((error - mean)^2) / count) * 10
- * Returns null if errors length < 2 or count of finite numeric errors < 2.
- */
-export function calculateUnstableRate(errors: number[]): number | null {
-  if (!Array.isArray(errors)) return null;
-  const accumulator = new UnstableRateAccumulator();
-  for (const error of errors) {
-    if (typeof error === 'number') accumulator.add(error);
-  }
-  return accumulator.unstableRate;
 }

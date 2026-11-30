@@ -97,16 +97,6 @@ export const MANIA_STABLE_DIFFICULTY_RANGES: Record<JudgementType, (overallDiffi
  * Note: lazer Classic still applies speed compensation, so totalMultiplier
  * = speedMultiplier / difficultyMultiplier (same as non-Classic).
  */
-export function computeStableHitWindow(
-  type: JudgementType,
-  overallDifficulty: number,
-  difficultyMultiplier: number = 1,
-): number {
-  const base = MANIA_STABLE_DIFFICULTY_RANGES[type](overallDifficulty);
-  const totalMultiplier = 1 / difficultyMultiplier;
-  return Math.floor(base * totalMultiplier) + 0.5;
-}
-
 /**
  * Banker's (half-to-even) rounding matching C# Math.Round for the convert
  * OD gate in ManiaHitWindows (Math.Round(overallDifficulty) > 4).

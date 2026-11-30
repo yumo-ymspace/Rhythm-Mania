@@ -20,7 +20,7 @@ import {
   SkipForward as NextIcon,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { LAZER_DURATION, LAZER_EASE_OUT_QUINT } from './motion';
+import { LAZER_EASE_OUT_QUINT } from './motion';
 import { sanitizeCssUrl } from '../../utils/securityLimits';
 import type { NowPlayingTrack } from '../../utils/nowPlaying';
 
@@ -80,67 +80,51 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
 }) => {
   const barRef = useRef<HTMLDivElement | null>(null);
   const [seekRatio, setSeekRatio] = useState<number | null>(null);
+  const [glideRatio, setGlideRatio] = useState<number | null>(null);
   const seekingRef = useRef(false);
-  // Displayed fill ratio, eased toward the target every frame so a pressed
-  // point glides over instead of jumping or chasing the poll updates.
-  const [displayRatio, setDisplayRatio] = useState(0);
+  const glideRafRef = useRef(0);
   const displayRef = useRef(0);
-  const targetRef = useRef(0);
-  const pollRef = useRef({ currentTime: 0, duration: 0 });
-  pollRef.current = {
-    currentTime: Number.isFinite(currentTime) ? currentTime : 0,
-    duration: Number.isFinite(duration) && duration > 0 ? duration : 0,
-  };
   // Committed seek the polled position hasn't caught up to yet: hold the
-  // target so the fill doesn't glide back to the stale value mid-flight.
+  // target so the fill doesn't jump back to the stale value mid-flight.
   const commitRef = useRef<{ ratio: number; at: number } | null>(null);
 
-  useEffect(() => {
-    let raf = 0;
-    const tick = () => {
-      raf = requestAnimationFrame(tick);
-      const poll = pollRef.current;
-      let target: number;
-      if (seekingRef.current) {
-        target = targetRef.current;
-      } else {
-        const commit = commitRef.current;
-        const polled = poll.duration > 0 ? progressRatio(poll.currentTime, poll.duration) : 0;
-        if (commit && (performance.now() - commit.at > 1200 || Math.abs(polled - commit.ratio) < 0.003)) {
-          commitRef.current = null;
-          target = polled;
-        } else {
-          target = commit ? commit.ratio : polled;
-        }
-      }
-      targetRef.current = target;
-      const cur = displayRef.current;
-      const diff = target - cur;
-      if (Math.abs(diff) < 0.0008) {
-        if (cur !== target) {
-          displayRef.current = target;
-          setDisplayRatio(target);
-        }
-        return;
-      }
-      const next = cur + diff * 0.22;
-      displayRef.current = next;
-      setDisplayRatio(next);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+  const cancelGlide = useCallback(() => {
+    if (glideRafRef.current) {
+      cancelAnimationFrame(glideRafRef.current);
+      glideRafRef.current = 0;
+    }
   }, []);
 
-  // If the track identity changes mid-drag, drop the stale drag position.
+  // Resting progress ratio computed directly during render from props + commitRef.
+  const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 0;
+  const polled = safeDuration > 0 ? progressRatio(currentTime, safeDuration) : 0;
+  let restingRatio = polled;
+  const commit = commitRef.current;
+  if (commit) {
+    if (performance.now() - commit.at <= 1200 && Math.abs(polled - commit.ratio) >= 0.003) {
+      restingRatio = commit.ratio;
+    } else {
+      commitRef.current = null;
+    }
+  }
+  const shownRatio = glideRatio !== null ? glideRatio : restingRatio;
+  displayRef.current = shownRatio;
+
+  // If the track identity changes mid-drag, drop the stale drag/glide position.
   const trackKey = track ? `${track.kind}:${track.src}` : 'none';
   useEffect(() => {
+    cancelGlide();
     seekingRef.current = false;
+    commitRef.current = null;
     setSeekRatio(null);
-  }, [trackKey]);
+    setGlideRatio(null);
+  }, [trackKey, cancelGlide]);
+
+  useEffect(() => cancelGlide, [cancelGlide]);
 
   const ratioToSeconds = useCallback((ratio: number): number => {
-    const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 0;
-    return Math.max(0, Math.min(ratio, 1)) * safeDuration;
+    const validDuration = Number.isFinite(duration) && duration > 0 ? duration : 0;
+    return Math.max(0, Math.min(ratio, 1)) * validDuration;
   }, [duration]);
 
   const ratioFromPointer = useCallback((clientX: number): number | null => {
@@ -155,6 +139,7 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
     if (!controlsEnabled || !track) return;
     const ratio = ratioFromPointer(e.clientX);
     if (ratio === null) return;
+    cancelGlide();
     seekingRef.current = true;
     setSeekRatio(ratio);
     try {
@@ -162,29 +147,56 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
     } catch {
       /* pointer capture is best-effort */
     }
-  }, [controlsEnabled, track, ratioFromPointer]);
+    let cur = displayRef.current;
+    if (Math.abs(ratio - cur) < 0.001) {
+      displayRef.current = ratio;
+      setGlideRatio(ratio);
+    } else {
+      setGlideRatio(cur);
+      const stepGlide = () => {
+        if (!seekingRef.current) {
+          glideRafRef.current = 0;
+          return;
+        }
+        const next = cur + (ratio - cur) * 0.28;
+        if (Math.abs(ratio - next) < 0.001) {
+          cur = ratio;
+          displayRef.current = ratio;
+          setGlideRatio(ratio);
+          glideRafRef.current = 0;
+          return;
+        }
+        cur = next;
+        displayRef.current = next;
+        setGlideRatio(next);
+        glideRafRef.current = requestAnimationFrame(stepGlide);
+      };
+      glideRafRef.current = requestAnimationFrame(stepGlide);
+    }
+  }, [controlsEnabled, track, ratioFromPointer, cancelGlide]);
 
   const handleBarPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if (!seekingRef.current) return;
     const ratio = ratioFromPointer(e.clientX);
     if (ratio === null) return;
-    // Direct manipulation follows the pointer exactly; a plain press (no
-    // move) glides over via the eased display loop instead.
-    setSeekRatio(ratio);
-    targetRef.current = ratio;
+    // Direct manipulation follows the pointer 1:1; cancel any active click-glide.
+    cancelGlide();
     displayRef.current = ratio;
-    setDisplayRatio(ratio);
-  }, [ratioFromPointer]);
+    setSeekRatio(ratio);
+    setGlideRatio(ratio);
+  }, [ratioFromPointer, cancelGlide]);
 
   const commitSeek = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if (!seekingRef.current) return;
+    cancelGlide();
     const ratio = ratioFromPointer(e.clientX) ?? seekRatio;
     seekingRef.current = false;
     setSeekRatio(null);
+    setGlideRatio(null);
     if (ratio === null || !Number.isFinite(duration) || duration <= 0) return;
     commitRef.current = { ratio, at: performance.now() };
     onSeek(ratioToSeconds(ratio));
-  }, [ratioFromPointer, seekRatio, duration, ratioToSeconds, onSeek]);
+  }, [cancelGlide, ratioFromPointer, seekRatio, duration, ratioToSeconds, onSeek]);
 
   const handleBarKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!controlsEnabled || !track || !Number.isFinite(duration) || duration <= 0) return;
@@ -212,10 +224,10 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
       className={`lazer-now-playing${!track || loading ? ' is-idle' : ''}`}
       role="region"
       aria-label="Now playing"
-      initial={{ opacity: 0, scale: 0.96 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.96 }}
-      transition={{ duration: LAZER_DURATION.overlay, ease: LAZER_EASE_OUT_QUINT }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.12, ease: LAZER_EASE_OUT_QUINT }}
       onMouseEnter={() => onHoverChange?.(true)}
       onMouseLeave={() => onHoverChange?.(false)}
     >
@@ -299,15 +311,17 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
         onPointerMove={handleBarPointerMove}
         onPointerUp={commitSeek}
         onPointerCancel={() => {
+          cancelGlide();
           seekingRef.current = false;
           setSeekRatio(null);
+          setGlideRatio(null);
         }}
         onKeyDown={handleBarKeyDown}
       >
         <div className="lazer-now-playing-progress-track">
           <div
             className="lazer-now-playing-progress-fill"
-            style={{ width: `${displayRatio * 100}%` }}
+            style={{ transform: `scaleX(${shownRatio})` }}
           />
         </div>
       </div>

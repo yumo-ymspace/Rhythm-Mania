@@ -13,7 +13,7 @@
 import JSZip from 'jszip';
 import type { Beatmap } from '../types';
 import { extractZipEntry, RobustZipResolver } from './zipResolver';
-import { AssetLifecycleManager, getMimeTypeFromFilename, isBrowserPlayableVideoFilename } from './assetLifecycle';
+import { AssetLifecycleManager, getMediaCacheKey, getMimeTypeFromFilename, isBrowserPlayableVideoFilename } from './assetLifecycle';
 import { buildBackgroundCacheKey, storageManager, type SavedBeatmap } from './storageManager';
 import { TempMemoryCache } from './tempMemoryCache';
 import { createZipExtractionBudget, validateZipLimits } from './securityLimits';
@@ -65,6 +65,10 @@ export interface UnpackOptions {
    * A later full unpack fills in the remaining channels.
    */
   backgroundOnly?: boolean;
+  /** Extract song audio and art for Song Select. Defer video and hitsounds. */
+  previewOnly?: boolean;
+  /** Notify Song Select as soon as a new preview audio URL is cached. */
+  onPreviewAudioReady?: () => void;
   /**
    * Skip video extraction entirely. Used when `settings.backgroundVideoDisabled` is on
    * so a disabled video costs no ZIP inflate, Blob URL, or cache memory —
@@ -73,6 +77,11 @@ export interface UnpackOptions {
    */
   skipVideo?: boolean;
 }
+
+// An empty hitsound dictionary can be the result of a completed extraction.
+// Track completeness by dictionary identity so it expires with the cache.
+const extractedHitsounds = new WeakSet<Record<string, string>>();
+const pendingUnpacks = new Map<string, Promise<void>>();
 
 /**
  * Pure decision helper shared by the unpacker and its callers (Song Select
@@ -89,8 +98,26 @@ export function shouldUnpackVideo(
 }
 
 export async function unpackBeatmap(map: Beatmap, force = false, opts?: UnpackOptions): Promise<void> {
+  // Hover warming and background preloads can overlap a selection or gameplay
+  // load. Serialize writes to the same media entry so URLs stay valid.
+  const key = getMediaCacheKey(map.id);
+  const pending = pendingUnpacks.get(key);
+  const task = pending
+    ? pending.catch(() => undefined).then(() => unpackBeatmapMedia(map, force, opts))
+    : unpackBeatmapMedia(map, force, opts);
+  pendingUnpacks.set(key, task);
+  try {
+    await task;
+  } finally {
+    if (pendingUnpacks.get(key) === task) pendingUnpacks.delete(key);
+  }
+}
+
+async function unpackBeatmapMedia(map: Beatmap, force: boolean, opts?: UnpackOptions): Promise<void> {
   const backgroundOnly = opts?.backgroundOnly === true;
-  const skipVideo = opts?.skipVideo === true;
+  const previewOnly = opts?.previewOnly === true;
+  const skipVideoExplicit = opts?.skipVideo === true;
+  const skipVideoExtract = skipVideoExplicit || previewOnly;
   const mapWithPkg = map as SavedBeatmap;
   if (mapWithPkg.isServerMap && !mapWithPkg.isCached && !mapWithPkg.packageId && !mapWithPkg.parentPackageId) {
     return;
@@ -120,25 +147,42 @@ export async function unpackBeatmap(map: Beatmap, force = false, opts?: UnpackOp
     map.audioUrl = cached.audioUrl || map.audioUrl;
     map.videoUrl = cached.videoUrl || map.videoUrl;
     map.bgUrl = cached.bgUrl || map.bgUrl;
-    map.hitSoundUrls = cached.hitSoundUrls;
+    map.hitSoundUrls = extractedHitsounds.has(cached.hitSoundUrls) ? cached.hitSoundUrls : undefined;
   }
 
   if (!mapWithPkg.packageId) {
     return;
   }
 
-  const wantsVideo = shouldUnpackVideo(mapWithPkg.videoFilename, { skipVideo });
+  const wantsVideo = shouldUnpackVideo(mapWithPkg.videoFilename, { skipVideo: skipVideoExtract });
   if (backgroundOnly && cached?.bgUrl) {
     // Background already preloaded — keep any existing audio/video entries,
     // except in skipVideo mode where the map object must not retain video.
     map.audioUrl = cached.audioUrl || map.audioUrl;
-    if (skipVideo) {
+    if (skipVideoExplicit) {
       map.videoUrl = '';
     } else {
       map.videoUrl = cached.videoUrl || map.videoUrl;
     }
     map.bgUrl = cached.bgUrl || map.bgUrl;
-    map.hitSoundUrls = cached.hitSoundUrls;
+    return;
+  }
+  if (previewOnly && !force && cached?.audioUrl && cached?.bgUrl) {
+    map.audioUrl = cached.audioUrl || map.audioUrl;
+    if (skipVideoExplicit) {
+      if (cached.videoUrl) {
+        storageManager.lruMediaCache.put(map.id, {
+          audioUrl: cached.audioUrl,
+          videoUrl: '',
+          bgUrl: cached.bgUrl,
+          hitSoundUrls: cached.hitSoundUrls,
+        });
+      }
+      map.videoUrl = '';
+    } else {
+      map.videoUrl = cached.videoUrl || map.videoUrl;
+    }
+    map.bgUrl = cached.bgUrl || map.bgUrl;
     return;
   }
   const cacheComplete =
@@ -149,7 +193,7 @@ export async function unpackBeatmap(map: Beatmap, force = false, opts?: UnpackOp
     (!wantsVideo || !!cached?.videoUrl);
 
   if (cacheComplete) {
-    if (skipVideo && cached?.videoUrl) {
+    if (skipVideoExplicit && cached?.videoUrl) {
       // Everything else is cached but video is disabled: release the retained
       // video blob so disabled mode holds no video memory. put() revokes the
       // replaced URL via AssetLifecycleManager.
@@ -172,9 +216,11 @@ export async function unpackBeatmap(map: Beatmap, force = false, opts?: UnpackOp
   }
 
   let parsedAudioUrl = (!force && cached?.audioUrl) || '';
-  let parsedVideoUrl = (!skipVideo && !force && cached?.videoUrl) || '';
+  let parsedVideoUrl = (!skipVideoExplicit && !force && cached?.videoUrl) || '';
   let parsedBgUrl = (!force && (cached?.bgUrl || persistedBgUrl)) || '';
-  const parsedHitSoundUrls: Record<string, string> = (!force && cached?.hitSoundUrls) ? { ...cached.hitSoundUrls } : {};
+  const skipHitsounds = backgroundOnly || previewOnly;
+  const retainedHitsounds = !force ? cached?.hitSoundUrls : undefined;
+  const parsedHitSoundUrls = skipHitsounds ? retainedHitsounds ?? {} : { ...retainedHitsounds };
   const createdUrls: string[] = [];
   if (persistedBgUrl) createdUrls.push(persistedBgUrl);
 
@@ -187,10 +233,10 @@ export async function unpackBeatmap(map: Beatmap, force = false, opts?: UnpackOp
       audioUrl: cached?.audioUrl || '',
       videoUrl: cached?.videoUrl || '',
       bgUrl: parsedBgUrl,
-      hitSoundUrls: cached?.hitSoundUrls ? { ...cached.hitSoundUrls } : {},
+      hitSoundUrls: cached?.hitSoundUrls ?? {},
     });
     map.audioUrl = cached?.audioUrl || map.audioUrl;
-    map.videoUrl = skipVideo ? '' : (cached?.videoUrl || map.videoUrl);
+    map.videoUrl = skipVideoExplicit ? '' : (cached?.videoUrl || map.videoUrl);
     map.bgUrl = parsedBgUrl;
     return;
   }
@@ -201,6 +247,7 @@ export async function unpackBeatmap(map: Beatmap, force = false, opts?: UnpackOp
   }
 
   if (!zipBuffer) {
+    if (persistedBgUrl) AssetLifecycleManager.releaseSpecific(persistedBgUrl);
     return;
   }
 
@@ -212,9 +259,14 @@ export async function unpackBeatmap(map: Beatmap, force = false, opts?: UnpackOp
   const audioFilename = mapWithPkg.audioFilename || '';
   const videoFilename = mapWithPkg.videoFilename || '';
   const bgFilename = mapWithPkg.bgFilename || '';
-  const hitSoundFilenames = new Set<string>(['normal-hitnormal', 'normal-hitwhistle', 'normal-hitfinish', 'normal-hitclap']);
-  for (const note of map.notes || []) {
-    if (note.hitSample?.filename) hitSoundFilenames.add(note.hitSample.filename.replace(/\.[^/.]+$/, ''));
+  const hitSoundFilenames = new Set<string>();
+  if (!skipHitsounds) {
+    for (const base of ['normal-hitnormal', 'normal-hitwhistle', 'normal-hitfinish', 'normal-hitclap']) {
+      hitSoundFilenames.add(base);
+    }
+    for (const note of map.notes || []) {
+      if (note.hitSample?.filename) hitSoundFilenames.add(note.hitSample.filename.replace(/\.[^/.]+$/, ''));
+    }
   }
 
   const register = async (file: JSZip.JSZipObject, filename: string): Promise<string> => {
@@ -238,7 +290,7 @@ export async function unpackBeatmap(map: Beatmap, force = false, opts?: UnpackOp
         const file = resolver.findFile(audioFilename);
         if (file) parsedAudioUrl = await register(file, audioFilename);
       }
-      if (!skipVideo && videoFilename && isBrowserPlayableVideoFilename(videoFilename) && !parsedVideoUrl) {
+      if (!skipVideoExtract && videoFilename && isBrowserPlayableVideoFilename(videoFilename) && !parsedVideoUrl) {
         const file = resolver.findFile(videoFilename);
         if (file) parsedVideoUrl = await register(file, videoFilename);
       }
@@ -251,7 +303,22 @@ export async function unpackBeatmap(map: Beatmap, force = false, opts?: UnpackOp
           parsedAudioUrl = await register(fallbackObj, fallbackObj.name);
         }
       }
-      if (!skipVideo && !parsedVideoUrl) {
+      if (previewOnly && parsedAudioUrl && parsedAudioUrl !== cached?.audioUrl) {
+        // Publish audio before potentially expensive background extraction.
+        // A bad image must not revoke audio that the preview already uses.
+        const current = storageManager.lruMediaCache.get(map.id);
+        storageManager.lruMediaCache.put(map.id, {
+          audioUrl: parsedAudioUrl,
+          videoUrl: skipVideoExplicit ? '' : current?.videoUrl ?? '',
+          bgUrl: current?.bgUrl ?? '',
+          hitSoundUrls: current?.hitSoundUrls ?? {},
+        });
+        const audioIndex = createdUrls.indexOf(parsedAudioUrl);
+        if (audioIndex >= 0) createdUrls.splice(audioIndex, 1);
+        map.audioUrl = parsedAudioUrl;
+        opts?.onPreviewAudioReady?.();
+      }
+      if (!skipVideoExtract && !parsedVideoUrl) {
         const fallbackObj =
           (await resolver.findLargestFileByExtensions(['.mp4', '.m4v', '.webm', '.ogv'])) ||
           resolver.findFallbackByExtensions(['.mp4', '.m4v', '.webm', '.ogv'])?.file;
@@ -270,7 +337,7 @@ export async function unpackBeatmap(map: Beatmap, force = false, opts?: UnpackOp
       }
     }
   }
-  if (!backgroundOnly) {
+  if (!skipHitsounds) {
     for (const sampleName of hitSoundFilenames) {
       const file = resolver.findFile(sampleName) ||
         resolver.findFile(`${sampleName}.wav`) ||
@@ -287,33 +354,40 @@ export async function unpackBeatmap(map: Beatmap, force = false, opts?: UnpackOp
     }
   }
 
-    storageManager.lruMediaCache.put(map.id, {
-      audioUrl: parsedAudioUrl,
-      videoUrl: parsedVideoUrl,
-      bgUrl: parsedBgUrl,
-      hitSoundUrls: parsedHitSoundUrls,
-    });
+    if (!skipHitsounds) extractedHitsounds.add(parsedHitSoundUrls);
 
-  if (parsedAudioUrl) map.audioUrl = parsedAudioUrl;
-  if (parsedVideoUrl) {
-    map.videoUrl = parsedVideoUrl;
-  } else if (skipVideo) {
+    // Background work can outlive the cache entry. Keep the live audio URL
+    // and publish the art only if it is newly extracted or still cached.
+    const publishedPreview = previewOnly && !force;
+    const livePreview = publishedPreview ? storageManager.lruMediaCache.get(map.id) : null;
+    const audioUrl = publishedPreview ? livePreview?.audioUrl ?? '' : parsedAudioUrl;
+    const videoUrl = publishedPreview && !skipVideoExplicit ? livePreview?.videoUrl ?? '' : parsedVideoUrl;
+    const bgUrl = publishedPreview && !createdUrls.includes(parsedBgUrl)
+      ? livePreview?.bgUrl ?? ''
+      : parsedBgUrl;
+    const hitSoundUrls = publishedPreview ? livePreview?.hitSoundUrls ?? {} : parsedHitSoundUrls;
+    storageManager.lruMediaCache.put(map.id, { audioUrl, videoUrl, bgUrl, hitSoundUrls });
+
+  if (audioUrl || publishedPreview) map.audioUrl = audioUrl;
+  if (videoUrl) {
+    map.videoUrl = videoUrl;
+  } else if (skipVideoExplicit) {
     // Disabled mode never leaves a video URL on the map object: the cache
     // put above already revoked any retained blob.
     map.videoUrl = '';
   }
-  if (parsedBgUrl) map.bgUrl = parsedBgUrl;
-    if (!backgroundOnly) {
+  if (bgUrl || publishedPreview) map.bgUrl = bgUrl;
+    if (!skipHitsounds) {
       if (map.hitSoundUrls) {
         for (const url of Object.values(map.hitSoundUrls)) {
           if (url?.startsWith('blob:') && !Object.values(parsedHitSoundUrls).includes(url)) AssetLifecycleManager.releaseSpecific(url);
         }
       }
       map.hitSoundUrls = parsedHitSoundUrls;
-    } else if (parsedBgUrl && !map.hitSoundUrls) {
-      // Background-only preload must not mark hitsounds resolved; the later
-      // full unpack still needs to extract them.
-      map.hitSoundUrls = cached?.hitSoundUrls;
+    } else {
+      // Background/preview-only unpacks must not mark hitsounds resolved unless
+      // a full unpack already ran; gameplay load still needs to extract them.
+      map.hitSoundUrls = extractedHitsounds.has(hitSoundUrls) ? hitSoundUrls : undefined;
     }
   } catch (error) {
     for (const url of createdUrls) AssetLifecycleManager.releaseSpecific(url);

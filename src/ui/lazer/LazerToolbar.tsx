@@ -23,7 +23,6 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  LAZER_DURATION,
   LAZER_EASE_OUT_QUINT,
 } from './motion';
 
@@ -62,13 +61,9 @@ export const ToolbarTooltip: React.FC<ToolbarTooltipProps> = ({ data, anchorRect
   const left = !isRight ? Math.max(12, Math.min(winWidth - 220, anchorRect.left)) : undefined;
 
   return (
-    <motion.div
+    <div
       className={`lazer-toolbar-tooltip ${isRight ? 'is-align-right' : ''}`}
       role="tooltip"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: LAZER_DURATION.tooltip, ease: LAZER_EASE_OUT_QUINT }}
       style={{
         position: 'fixed',
         ...(isRight ? { right: `${right}px` } : { left: `${left}px` }),
@@ -88,7 +83,7 @@ export const ToolbarTooltip: React.FC<ToolbarTooltipProps> = ({ data, anchorRect
           <span className="lazer-toolbar-tooltip-subtitle">{data.subtitle}</span>
         )}
       </div>
-    </motion.div>
+    </div>
   );
 };
 
@@ -518,7 +513,7 @@ export const LazerToolbar: React.FC<LazerToolbarProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: LAZER_DURATION.overlay, ease: LAZER_EASE_OUT_QUINT }}
+            transition={{ duration: 0.12, ease: LAZER_EASE_OUT_QUINT }}
           >
             <div className="lazer-notifications-header">
               <div className="lazer-notifications-title-row">
@@ -570,11 +565,7 @@ export const LazerToolbar: React.FC<LazerToolbarProps> = ({
       </AnimatePresence>
 
       {/* Global Tooltip Rendering */}
-      <AnimatePresence>
-        {tooltip && (
-          <ToolbarTooltip data={tooltip.data} anchorRect={tooltip.rect} />
-        )}
-      </AnimatePresence>
+      {tooltip && <ToolbarTooltip data={tooltip.data} anchorRect={tooltip.rect} />}
     </div>
   );
 };

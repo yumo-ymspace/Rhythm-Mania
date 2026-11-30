@@ -316,7 +316,6 @@ export interface GameSettings {
   uncappedMenuMotion?: boolean | undefined; // render the menu background at full display rate instead of the ~30fps eco throttle
   showPenarDuringPlay?: boolean | undefined; // display PENAR slot below accuracy during gameplay
   localDisplayName?: string | undefined; // optional device-local player name; not an account
-  menuCursorEnabled?: boolean | undefined; // lazer-style menu arrow cursor overlay
   difficultyAdjust?: DifficultyAdjustSettings | undefined; // Difficulty Adjust (DA) mod overrides
 }
 

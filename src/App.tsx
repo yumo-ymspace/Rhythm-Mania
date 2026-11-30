@@ -11,15 +11,15 @@
  */
 
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
-import { MainMenu } from './components/MainMenu';
-import SettingsScreen from './components/SettingsScreen';
-import PersonalHistoryScreen from './components/PersonalHistoryScreen';
-import OnlineBeatmapCatalog from './components/OnlineBeatmapCatalog';
+import { MainMenu } from './screens/menu/mainMenu';
+import SettingsScreen from './screens/settings/settingsScreen';
+import PlayHistoryScreen from './screens/postplay/history/playHistoryScreen';
+import OnlineBeatmapCatalog from './screens/preplay/onlineCatalog/onlineBeatmapCatalog';
 import { type GameScreen, type GameSettings, type Beatmap, type ScoreState, type ReplayFrame, type PlayHistoryRecord } from './types';
 import { AnimatePresence, motion, type Variants } from 'motion/react';
-import SongSelect from './components/SongSelect';
-import GameplayCanvas from './components/GameplayCanvas';
-import ResultsScreen from './components/ResultsScreen';
+import SongSelect from './screens/preplay/songSelect/songSelect';
+import GameplayScreen from './screens/gameplay/gameplayScreen';
+import ResultsScreen from './screens/postplay/results/resultsScreen';
 import JSZip from 'jszip';
 import { storageManager } from './utils/storageManager';
 import { parseBeatmap } from './utils/beatmapParser';
@@ -38,34 +38,33 @@ import {
   officialChartRevisionId,
 } from './utils/mirrorStarRatings';
 import { FullscreenManager } from './utils/fullscreenManager';
-import { previewPlayer } from './utils/previewPlayer';
-import { playClickSound } from './utils/menuSounds';
-import { MENU_FALLBACK_TRACK, menuMusic, warmMenuMusic } from './utils/menuMusic';
+import { previewPlayer } from './audio/previewPlayer';
+import { playClickSound } from './audio/menuSounds';
+import { MENU_FALLBACK_TRACK, menuMusic, warmMenuMusic } from './audio/menuMusic';
 import type { PreparedLaunchTrack } from './utils/launchMenuTrack';
 import { findLaunchMenuTrackMap } from './utils/launchMenuTrack';
-import LoadingScreen from './components/LoadingScreen';
+import LoadingScreen from './screens/boot/loadingScreen';
 import { downloadBeatmapsetArchive, searchOsuBeatmapSetId } from './utils/osuTokenManager';
 import { applyCatalogRestamp, deriveSourceSetId, planCatalogRestamps, type RestampableMap } from './utils/catalogRescan';
-import { resolveSkinTheme } from './render/skinTheme';
-import { cssColorToHex, parseCssColor } from './render/color';
+import { resolveSkinTheme } from './playfield/skins/skinTheme';
+import { cssColorToHex, parseCssColor } from './playfield/helpers/cssColor';
 import { applyLazerChrome, LazerDebugSmoke, LazerToolbar, NowPlayingPanel, TriangleField, updateRmUnit } from './ui/lazer';
 import { canUseNowPlaying, clampSeekTarget, pickAdjacentIndex, resolveNowPlayingDisplayTrack, resolveNowPlayingTrack, resolvePreviewMenuHandoff, shouldRestartTrack, type NowPlayingTrack, type PreviewMenuHandoff } from './utils/nowPlaying';
-import type { LazerMenuPhase } from './components/MainMenu';
-import LazerCursor from './components/LazerCursor';
-import GlobalFpsOverlay from './components/GlobalFpsOverlay';
-import SmallScreenGate from './components/SmallScreenGate';
+import type { LazerMenuPhase } from './screens/menu/mainMenu';
+import GlobalFpsOverlay from './screens/global/globalFpsOverlay';
+import SmallScreenGate from './screens/global/smallScreenGate';
 
 
 const PAGE_TRANSITION_VARIANTS = {
   initial: { opacity: 0 },
-  animate: { opacity: 1, transition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] } },
-  exit: { opacity: 0, transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] } }
+  animate: { opacity: 1, transition: { duration: 0.12, ease: [0.22, 1, 0.36, 1] } },
+  exit: { opacity: 0, transition: { duration: 0 } }
 } satisfies Variants;
 
 const LOCAL_STORAGE_SETTINGS_KEY = 'rhythm_mania_v1_settings';
 const LOCAL_STORAGE_CUSTOM_MAPS_KEY = 'rhythm_mania_v1_custom_maps';
 
-import { DEFAULT_SETTINGS, HISTORY_LIMIT_UNLIMITED } from './components/settings/defaultSettings';
+import { DEFAULT_SETTINGS, HISTORY_LIMIT_UNLIMITED } from './settings/defaultSettings';
 
 type AppRoute = {
   screen: GameScreen;
@@ -252,7 +251,7 @@ export default function App() {
   const [historyBgUrl, setHistoryBgUrl] = useState<string>('');
 
   // Song Select owns its own backdrop (dim overlay + triangle-field fallback
-  // in SongSelect.tsx), so 'select' resolves to no unified background here.
+  // in songSelect.tsx), so 'select' resolves to no unified background here.
   // Rendering the undimmed unified copy underneath it made the Song Select
   // dim ineffective mid-switch (the bright copy showed through the fading
   // dimmed copy, even at 100% dim) and the mismatched geometry (bg-fixed vs
@@ -1820,7 +1819,7 @@ export default function App() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
               className="absolute inset-0 bg-cover bg-center bg-no-repeat bg-fixed"
               style={{
                 backgroundImage: `url("${activeSanitizedBg}")`
@@ -1830,12 +1829,6 @@ export default function App() {
         </AnimatePresence>
         {/* Atmospheric vignette to ensure contrast */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/25 pointer-events-none" />
-      </div>
-
-      {/* Soft glow backdrop (no grid overlay — background art stays clean) */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none z-1">
-        <div className="absolute top-[-300px] left-1/4 w-[600px] h-[600px] rounded-full bg-cyan-500/5 blur-[120px] pointer-events-none" />
-        <div className="absolute bottom-[-100px] right-10 w-[500px] h-[500px] rounded-full bg-indigo-500/5 blur-[120px] pointer-events-none" />
       </div>
 
       {/* 1. ARGON TOP BAR (all skins, single implementation) */}
@@ -1949,7 +1942,7 @@ export default function App() {
               exit="exit"
               className="w-full flex-1 flex flex-col"
             >
-                <GameplayCanvas
+                <GameplayScreen
                   beatmap={activePlayBeatmap}
                   settings={settings}
                   updateSettings={updateSettings}
@@ -2028,7 +2021,7 @@ export default function App() {
               exit="exit"
               className="w-full h-full overflow-hidden"
             >
-                <PersonalHistoryScreen
+                <PlayHistoryScreen
                   history={playHistory}
                   allBeatmaps={customMaps}
                   setHistoryBgUrl={setHistoryBgUrl}
@@ -2102,7 +2095,6 @@ export default function App() {
         <GlobalFpsOverlay belowToolbar={showLazerToolbar} />
       )}
 
-      <LazerCursor enabled={settings.menuCursorEnabled !== false} />
       <SmallScreenGate />
     </div>
   );

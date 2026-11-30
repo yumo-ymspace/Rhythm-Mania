@@ -11,7 +11,7 @@
  */
 
 import { type Beatmap, type HitObject, type HitSample, type NoteType, type TimingControlPoint } from '../types';
-import { calculateMostCommonBeatLength } from '../render/scrollVelocity';
+import { calculateMostCommonBeatLength } from '../playfield/frame/scrollVelocity';
 import { MAX_BEATMAP_NOTES, MAX_BEATMAP_TIMING_POINTS, MAX_OSU_TEXT_BYTES } from './securityLimits';
 import { parseHoldTailTime } from './holdTiming';
 import { isSupportedKeyCount, MAX_KEY_COUNT, MIN_KEY_COUNT } from './keyCounts';

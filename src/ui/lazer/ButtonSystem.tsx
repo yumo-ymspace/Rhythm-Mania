@@ -11,7 +11,7 @@
  */
 
 import React, { useEffect, useRef, useCallback } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import {
   Settings as SettingsIcon,
   Play as PlayIcon,
@@ -126,16 +126,8 @@ export const ButtonSystem: React.FC<ButtonSystemProps> = ({
             transition: reducedMotion
               ? { duration: 0 }
               : {
-                  scaleY: {
-                    duration: 0.16,
-                    delay: 0.15,
-                    ease: LAZER_EASE_OUT_EXPO,
-                  },
-                  opacity: {
-                    duration: 0.14,
-                    delay: 0.15,
-                    ease: LAZER_EASE_OUT_EXPO,
-                  },
+                  duration: 0.16,
+                  ease: LAZER_EASE_OUT_EXPO,
                 },
           },
           exit: {
@@ -144,16 +136,8 @@ export const ButtonSystem: React.FC<ButtonSystemProps> = ({
             transition: reducedMotion
               ? { duration: 0 }
               : {
-                  scaleY: {
-                    duration: 0.14,
-                    delay: 0,
-                    ease: LAZER_EASE_OUT_EXPO,
-                  },
-                  opacity: {
-                    duration: 0.12,
-                    delay: 0,
-                    ease: LAZER_EASE_OUT_EXPO,
-                  },
+                  duration: 0.12,
+                  ease: LAZER_EASE_OUT_EXPO,
                 },
           },
         }}
@@ -161,31 +145,27 @@ export const ButtonSystem: React.FC<ButtonSystemProps> = ({
         <div className="lazer-button-system-layout">
           {/* Left Button Slot (Settings or Back) */}
           <div className="lazer-button-group-left">
-            <AnimatePresence mode="popLayout" initial={false}>
-              {phase === 'top-level' ? (
-                <MenuButton
-                  key="btn-settings"
-                  id="menu-btn-settings"
-                  label="settings"
-                  icon={<SettingsIcon className="w-6 h-6" />}
-                  color={LAZER_SETTINGS}
-                  baseWidth={LAZER_MENU_SETTINGS_WIDTH_PX}
-                  hoverScale={1.12}
-                  onClick={onOpenSettings}
-                />
-              ) : (
-                <MenuButton
-                  key="btn-back"
-                  id="menu-btn-back"
-                  label="back"
-                  icon={<BackIcon className="w-6 h-6" />}
-                  color={LAZER_BACK}
-                  baseWidth={LAZER_MENU_SETTINGS_WIDTH_PX}
-                  hoverScale={1.12}
-                  onClick={onBackToTopLevel}
-                />
-              )}
-            </AnimatePresence>
+            {phase === 'top-level' ? (
+              <MenuButton
+                key="btn-settings"
+                id="menu-btn-settings"
+                label="settings"
+                icon={<SettingsIcon className="w-6 h-6" />}
+                color={LAZER_SETTINGS}
+                baseWidth={LAZER_MENU_SETTINGS_WIDTH_PX}
+                onClick={onOpenSettings}
+              />
+            ) : (
+              <MenuButton
+                key="btn-back"
+                id="menu-btn-back"
+                label="back"
+                icon={<BackIcon className="w-6 h-6" />}
+                color={LAZER_BACK}
+                baseWidth={LAZER_MENU_SETTINGS_WIDTH_PX}
+                onClick={onBackToTopLevel}
+              />
+            )}
           </div>
 
           {/* Center spacer reserved for the LazerCookie overlap */}
@@ -193,83 +173,79 @@ export const ButtonSystem: React.FC<ButtonSystemProps> = ({
 
           {/* Right Button Group */}
           <div className="lazer-button-group-right">
-            <AnimatePresence mode="popLayout" initial={false}>
-              {phase === 'top-level' && (
-                <MenuButton
-                  key="btn-play"
-                  id="menu-btn-play"
-                  label="play"
-                  icon={<PlayIcon className="w-6 h-6 fill-current" />}
-                  color={LAZER_PLAY}
-                  baseWidth={LAZER_MENU_LEAD_WIDTH_PX}
-                  hoverScale={320 / LAZER_MENU_LEAD_WIDTH_PX}
-                  onClick={onSelectPlay}
-                />
-              )}
-              {phase === 'top-level' && (
-                <MenuButton
-                  key="btn-edit"
-                  id="menu-btn-edit"
-                  label="edit"
-                  icon={<EditIcon className="w-6 h-6" />}
-                  color={LAZER_EDIT}
-                  onClick={() => showComingSoon('Beatmap editor')}
-                />
-              )}
-              {phase === 'top-level' && (
-                <MenuButton
-                  key="btn-browse"
-                  id="menu-btn-browse"
-                  label="browse"
-                  icon={<BrowseIcon className="w-6 h-6" />}
-                  color={LAZER_BROWSE}
-                  onClick={onOpenBrowse}
-                />
-              )}
-              {phase === 'top-level' && (
-                <MenuButton
-                  key="btn-exit"
-                  id="menu-btn-exit"
-                  label="exit"
-                  icon={<ExitIcon className="w-6 h-6" />}
-                  color={LAZER_EXIT}
-                  onClick={handleExitClick}
-                />
-              )}
+            {phase === 'top-level' && (
+              <MenuButton
+                key="btn-play"
+                id="menu-btn-play"
+                label="play"
+                icon={<PlayIcon className="w-6 h-6 fill-current" />}
+                color={LAZER_PLAY}
+                baseWidth={LAZER_MENU_LEAD_WIDTH_PX}
+                onClick={onSelectPlay}
+              />
+            )}
+            {phase === 'top-level' && (
+              <MenuButton
+                key="btn-edit"
+                id="menu-btn-edit"
+                label="edit"
+                icon={<EditIcon className="w-6 h-6" />}
+                color={LAZER_EDIT}
+                onClick={() => showComingSoon('Beatmap editor')}
+              />
+            )}
+            {phase === 'top-level' && (
+              <MenuButton
+                key="btn-browse"
+                id="menu-btn-browse"
+                label="browse"
+                icon={<BrowseIcon className="w-6 h-6" />}
+                color={LAZER_BROWSE}
+                onClick={onOpenBrowse}
+              />
+            )}
+            {phase === 'top-level' && (
+              <MenuButton
+                key="btn-exit"
+                id="menu-btn-exit"
+                label="exit"
+                icon={<ExitIcon className="w-6 h-6" />}
+                color={LAZER_EXIT}
+                onClick={handleExitClick}
+              />
+            )}
 
-              {phase === 'play' && (
-                <MenuButton
-                  key="btn-solo"
-                  id="menu-btn-solo"
-                  label="solo"
-                  icon={<SoloIcon className="w-6 h-6" />}
-                  color={LAZER_PLAY}
-                  baseWidth={LAZER_MENU_LEAD_WIDTH_PX}
-                  hoverScale={320 / LAZER_MENU_LEAD_WIDTH_PX}
-                  onClick={onSelectSolo}
-                />
-              )}
-              {phase === 'play' && (
-                <MenuButton
-                  key="btn-multi"
-                  id="menu-btn-multi"
-                  label="multi"
-                  icon={<MultiIcon className="w-6 h-6" />}
-                  color="rgb(94, 63, 186)"
-                  onClick={() => showComingSoon('Multiplayer')}
-                />
-              )}
-              {phase === 'play' && (
-                <MenuButton
-                  key="btn-playlists"
-                  id="menu-btn-playlists"
-                  label="playlists"
-                  icon={<PlaylistsIcon className="w-6 h-6" />}
-                  color="rgb(85, 55, 170)"
-                  onClick={() => showComingSoon('Playlists')}
-                />
-              )}
-            </AnimatePresence>
+            {phase === 'play' && (
+              <MenuButton
+                key="btn-solo"
+                id="menu-btn-solo"
+                label="solo"
+                icon={<SoloIcon className="w-6 h-6" />}
+                color={LAZER_PLAY}
+                baseWidth={LAZER_MENU_LEAD_WIDTH_PX}
+                onClick={onSelectSolo}
+              />
+            )}
+            {phase === 'play' && (
+              <MenuButton
+                key="btn-multi"
+                id="menu-btn-multi"
+                label="multi"
+                icon={<MultiIcon className="w-6 h-6" />}
+                color="rgb(94, 63, 186)"
+                onClick={() => showComingSoon('Multiplayer')}
+              />
+            )}
+            {phase === 'play' && (
+              <MenuButton
+                key="btn-playlists"
+                id="menu-btn-playlists"
+                label="playlists"
+                icon={<PlaylistsIcon className="w-6 h-6" />}
+                color="rgb(85, 55, 170)"
+                onClick={() => showComingSoon('Playlists')}
+              />
+            )}
           </div>
         </div>
       </motion.div>

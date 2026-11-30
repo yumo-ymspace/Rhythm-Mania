@@ -14,18 +14,6 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-export interface ServerEnvConfig {
-  isProduction: boolean;
-}
-
 export function isProductionEnvironment(): boolean {
   return process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production';
-}
-
-export function getEnvConfig(): ServerEnvConfig {
-  const isProduction = isProductionEnvironment();
-
-  return {
-    isProduction,
-  };
 }

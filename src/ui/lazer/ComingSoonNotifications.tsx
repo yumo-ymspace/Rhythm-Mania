@@ -70,20 +70,11 @@ export function useComingSoonToasts() {
     [addToast],
   );
 
-  /**
-   * Dismiss a notification via click using a two-step approach:
-   * 1. Mark clickDismissed: true → React re-renders with the throw-left exit prop.
-   * 2. Remove in the next animation frame → AnimatePresence captures the updated exit.
-   */
   const handleClickDismiss = useCallback(
     (id: string) => {
-      clearToastTimer(id);
-      setToasts((prev) => prev.map((n) => (n.id === id ? { ...n, clickDismissed: true } : n)));
-      requestAnimationFrame(() => {
-        setToasts((prev) => prev.filter((n) => n.id !== id));
-      });
+      removeToast(id);
     },
-    [clearToastTimer],
+    [removeToast],
   );
 
   useEffect(() => {
@@ -109,11 +100,10 @@ export const ComingSoonNotificationStack: React.FC<{
             className="lazer-coming-soon"
             role="status"
             aria-live="polite"
-            layout
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
             onClick={() => onDismiss(notif.id)}
           >
             <span className="lazer-coming-soon-icon" aria-hidden="true">

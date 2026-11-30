@@ -81,14 +81,13 @@ body {
   --settings-border: 255 255 255;          /* used at low alpha */
   --settings-text: 236 236 245;            /* #ececf5 - lazer primary text */
   --settings-muted: 163 163 194;           /* #a3a3c2 - lazer muted text */
-  --settings-changed: 232 180 0;           /* lazer yellow #e8b400 — the reset rail */
 }
 
 /* Scoped Argon skin tokens */
 html[data-skin="argon"] {
   --argon-accent: #66ccff;
   --argon-accent-rgb: 102, 204, 255;
-  --argon-wedge-radius: 10px;
+  --argon-wedge-radius: 3px;
   --argon-motion: 200ms;
 }
 
@@ -115,23 +114,9 @@ html[data-skin="argon"] {
   background-color: rgba(var(--skin-accent-rgb), 0.15) !important;
 }
 
-.border-skin-accent-dim {
-  border-color: rgba(var(--skin-accent-rgb), 0.25) !important;
-}
-
-.shadow-skin-accent-glow {
-  box-shadow: 0 0 15px rgba(var(--skin-accent-rgb), 0.3) !important;
-}
-
-.shadow-skin-accent-neon {
-  box-shadow: 0 0 20px rgba(var(--skin-accent-rgb), 0.45) !important;
-}
-
-.neon-glow-skin-accent {
-  text-shadow: 0 0 10px rgba(var(--skin-accent-rgb), 0.5), 0 0 20px rgba(var(--skin-accent-rgb), 0.2) !important;
-}
-
 @theme {
+  --radius-xs: 3px;
+
   --font-sans: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: Inter, ui-monospace, SFMono-Regular, monospace;
   --font-display: "Orbitron", "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
@@ -150,19 +135,6 @@ html[data-skin="argon"] {
     40% { transform: scale(1.12); }
     100% { transform: scale(1); }
   }
-}
-
-/* Precision glowing utilities */
-.neon-glow-cyan {
-  text-shadow: 0 0 10px rgba(34, 211, 238, 0.4), 0 0 20px rgba(34, 211, 238, 0.2);
-}
-
-.neon-glow-indigo {
-  text-shadow: 0 0 10px rgba(99, 102, 241, 0.4), 0 0 20px rgba(99, 102, 241, 0.2);
-}
-
-.neon-border-glow-cyan {
-  box-shadow: 0 0 15px rgba(34, 211, 238, 0.25);
 }
 
 /* Custom scrollbar for high density look */
@@ -195,7 +167,7 @@ html[data-skin="argon"] {
   gap: 0.85rem;
   align-items: center;
   padding: 0.4rem 0.8rem;
-  border-radius: 0.375rem;
+  border-radius: 3px;
   background-color: #2b2c33;
   border: 1px solid transparent;
   transition: background-color 120ms ease, border-color 120ms ease;
@@ -225,7 +197,7 @@ html[data-skin="argon"] {
   width: 100%;
   min-width: 0;
   height: 52px;
-  border-radius: 6px;
+  border-radius: 3px;
   cursor: pointer;
   outline: none;
   transition: filter 120ms ease;
@@ -241,7 +213,7 @@ html[data-skin="argon"] {
 }
 .settings-slider::-webkit-slider-runnable-track {
   height: 52px;
-  border-radius: 6px;
+  border-radius: 3px;
 }
 .settings-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -250,34 +222,32 @@ html[data-skin="argon"] {
   height: 50px;
   margin-top: 1px;
   border: none;
-  border-radius: 4px;
+  border-radius: 3px;
   background:
     radial-gradient(circle at center, rgba(207, 200, 255, 0.95) 1.5px, transparent 2px) 4.5px 15px / 3px 3px no-repeat,
     linear-gradient(rgba(207, 200, 255, 0.95), rgba(207, 200, 255, 0.95)) 4.5px 16.5px / 3px 21px no-repeat,
     radial-gradient(circle at center, rgba(207, 200, 255, 0.95) 1.5px, transparent 2px) 4.5px 36px / 3px 3px no-repeat,
     #8a7dff;
   box-shadow: 0 0 10px rgba(138, 125, 255, 0.55);
-  /* No cursor here on purpose: the thumb inherits the track's cursor, so
-     the lazer-cursor `cursor: none` override applies to the thumb too. */
+  cursor: pointer;
 }
 .settings-slider::-moz-range-track {
   height: 52px;
-  border-radius: 6px;
+  border-radius: 3px;
   background: transparent;
 }
 .settings-slider::-moz-range-thumb {
   width: 12px;
   height: 50px;
   border: none;
-  border-radius: 4px;
+  border-radius: 3px;
   background:
     radial-gradient(circle at center, rgba(207, 200, 255, 0.95) 1.5px, transparent 2px) 4.5px 15px / 3px 3px no-repeat,
     linear-gradient(rgba(207, 200, 255, 0.95), rgba(207, 200, 255, 0.95)) 4.5px 16.5px / 3px 21px no-repeat,
     radial-gradient(circle at center, rgba(207, 200, 255, 0.95) 1.5px, transparent 2px) 4.5px 36px / 3px 3px no-repeat,
     #8a7dff;
   box-shadow: 0 0 10px rgba(138, 125, 255, 0.55);
-  /* No cursor here on purpose: the thumb inherits the track's cursor, so
-     the lazer-cursor `cursor: none` override applies to the thumb too. */
+  cursor: pointer;
 }
 
 /* The "changed from default" rail */
@@ -287,7 +257,7 @@ html[data-skin="argon"] {
   border-radius: 9999px;
   background-color: transparent;
   cursor: pointer;
-  transition: all 140ms ease;
+  transition: background-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
   position: relative;
 }
 .settings-rail::before {
@@ -298,16 +268,6 @@ html[data-skin="argon"] {
   left: -8px;
   right: -8px;
 }
-.settings-rail.is-changed {
-  background-color: rgb(var(--settings-changed));
-  box-shadow: 0 0 8px rgba(232, 180, 0, 0.55);
-}
-.settings-rail.is-changed:hover {
-  background-color: #f5cf3c;
-  box-shadow: 0 0 12px rgba(245, 207, 60, 0.8);
-  transform: scaleX(1.35);
-}
-
 /* Shake animation for empty search */
 @keyframes settings-shake {
   0%, 100% { transform: translateX(0); }
@@ -317,13 +277,6 @@ html[data-skin="argon"] {
   80%      { transform: translateX(2px); }
 }
 .settings-shake { animation: settings-shake 250ms ease; }
-
-/* Fade-in for the drawer (in place, no slide) */
-@keyframes settings-slide-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-.settings-slide-in { animation: settings-slide-in 180ms ease-out; }
 
 /* Block browser zoom gestures completely on gameplay canvas */
 .game-canvas-element {
@@ -342,25 +295,8 @@ html[data-skin="argon"] {
   animation: unpause-countdown-drain 3s linear forwards !important;
 }
 
-/* Hide scrollbars but allow scrolling */
-.scrollbar-none {
-  -ms-overflow-style: none;  /* IE and Edge */
-  scrollbar-width: none;  /* Firefox */
-}
-.scrollbar-none::-webkit-scrollbar {
-  display: none; /* Chrome, Safari and Opera */
-}
-
-/* Safe-area insets helpers */
-.pb-safe {
-  padding-bottom: max(1.25rem, calc(0.75rem + env(safe-area-inset-bottom, 0px)));
-}
-.bottom-safe {
-  bottom: max(1rem, calc(0.5rem + env(safe-area-inset-bottom, 0px)));
-}
-
 /* Triangles HUD Key Counter pressed state: pale cyan fill, dark label.
-   GameplayCanvas toggles the shared .argon-key-active class on the box. */
+   GameplayScreen toggles the shared .argon-key-active class on the box. */
 .triangles-key-box.argon-key-active {
   background-color: rgba(197, 235, 255, 0.92) !important;
   border-color: rgba(235, 250, 255, 0.95) !important;
