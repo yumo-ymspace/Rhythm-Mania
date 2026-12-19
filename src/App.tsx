@@ -12,44 +12,46 @@
 
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { MainMenu } from './screens/menu/mainMenu';
-import SettingsScreen from './screens/settings/settingsScreen';
-import PlayHistoryScreen from './screens/postplay/history/playHistoryScreen';
-import OnlineBeatmapCatalog from './screens/preplay/onlineCatalog/onlineBeatmapCatalog';
+import SettingsScreen from './screens/menu/settings/settingsScreen';
+import PlayHistoryScreen from './screens/postplay/playHistoryScreen';
+import OnlineBeatmapCatalog from './screens/menu/onlineBeatmapCatalog';
 import { type GameScreen, type GameSettings, type Beatmap, type ScoreState, type ReplayFrame, type PlayHistoryRecord } from './types';
 import { AnimatePresence, motion, type Variants } from 'motion/react';
-import SongSelect from './screens/preplay/songSelect/songSelect';
-import GameplayScreen from './screens/gameplay/gameplayScreen';
+import SongSelect from './screens/menu/songSelect';
+import GameplayScreen from './gameplay/mania/gameplayScreen';
 import ResultsScreen from './screens/postplay/results/resultsScreen';
 import JSZip from 'jszip';
-import { storageManager } from './utils/storageManager';
-import { parseBeatmap } from './utils/beatmapParser';
-import { preloadBeatmapBackgrounds, unpackBeatmap } from './utils/unpackHelper';
-import { sanitizeSettings, sanitizeHistoryRecord, sanitizeCssUrl, MAX_COMPRESSED_SIZE_BYTES, validateZipLimits, createZipExtractionBudget, decodeBoundedUtf8 } from './utils/securityLimits';
-import { createPlayHistoryRecord, migrateAndNormalizeBeatmaps, computeBeatmapHash, findMatchingBeatmap, persistPlayHistory, PLAY_HISTORY_STORAGE_KEY } from './utils/replayManager';
-import { LAZER_HOLD_RULES_VERSION } from './ruleset/mania/holdNote';
-import { applyBeatmapMods } from './ruleset/mania/beatmapMods';
-import { extractZipEntry } from './utils/zipResolver';
-import { AssetLifecycleManager } from './utils/assetLifecycle';
-import { computeChecksum, inferChecksumAlgorithm } from './utils/checksum';
+import { storageManager } from './utils/storage/storageManager';
+import { parseBeatmap } from './utils/beatmaps/beatmapParser';
+import { preloadBeatmapBackgrounds, unpackBeatmap } from './utils/beatmaps/unpackHelper';
+import { sanitizeSettings, sanitizeHistoryRecord, sanitizeCssUrl, MAX_COMPRESSED_SIZE_BYTES, validateZipLimits, createZipExtractionBudget, decodeBoundedUtf8 } from './utils/ui-support/securityLimits';
+import { createPlayHistoryRecord, migrateAndNormalizeBeatmaps, computeBeatmapHash, findMatchingBeatmap, getBeatmapRhythmmaniaIdentity, getRecordRhythmmaniaIdentity, normalizeBeatmapStatus, persistPlayHistory, PLAY_HISTORY_STORAGE_KEY } from './utils/replays/replayManager';
+import { LAZER_HOLD_RULES_VERSION } from './gameplay/mania/ruleset/holdNote';
+import { applyBeatmapMods } from './gameplay/mania/ruleset/beatmapMods';
+import { extractZipEntry } from './utils/beatmaps/zipResolver';
+import { AssetLifecycleManager } from './utils/media/assetLifecycle';
+import { computeChecksum, inferChecksumAlgorithm } from './utils/beatmaps/checksum';
 import {
   fetchOfficialChartsForSet,
   fetchOfficialSetStatus,
   findOfficialChartByChecksum,
   officialChartRevisionId,
-} from './utils/mirrorStarRatings';
-import { FullscreenManager } from './utils/fullscreenManager';
+} from './utils/beatmaps/mirrorStarRatings';
+import { FullscreenManager } from './utils/media/fullscreenManager';
 import { previewPlayer } from './audio/previewPlayer';
 import { playClickSound } from './audio/menuSounds';
 import { MENU_FALLBACK_TRACK, menuMusic, warmMenuMusic } from './audio/menuMusic';
-import type { PreparedLaunchTrack } from './utils/launchMenuTrack';
-import { findLaunchMenuTrackMap } from './utils/launchMenuTrack';
+import type { PreparedLaunchTrack } from './utils/media/launchMenuTrack';
+import { findLaunchMenuTrackMap } from './utils/media/launchMenuTrack';
 import LoadingScreen from './screens/boot/loadingScreen';
-import { downloadBeatmapsetArchive, searchOsuBeatmapSetId } from './utils/osuTokenManager';
-import { applyCatalogRestamp, deriveSourceSetId, planCatalogRestamps, type RestampableMap } from './utils/catalogRescan';
-import { resolveSkinTheme } from './playfield/skins/skinTheme';
-import { cssColorToHex, parseCssColor } from './playfield/helpers/cssColor';
-import { applyLazerChrome, LazerDebugSmoke, LazerToolbar, NowPlayingPanel, TriangleField, updateRmUnit } from './ui/lazer';
-import { canUseNowPlaying, clampSeekTarget, pickAdjacentIndex, resolveNowPlayingDisplayTrack, resolveNowPlayingTrack, resolvePreviewMenuHandoff, shouldRestartTrack, type NowPlayingTrack, type PreviewMenuHandoff } from './utils/nowPlaying';
+import { downloadBeatmapsetArchive, searchOsuBeatmapSetId } from './utils/beatmaps/osuTokenManager';
+import { verifyRecordWithCatboy, type CatboyBeatmapLookup } from './utils/beatmaps/catboyIdLookup';
+import type { ReplayImportProgressEvent, ReplayImportResolutionResult } from './utils/replays/replayTransfer';
+import { applyCatalogRestamp, deriveSourceSetId, planCatalogRestamps, type RestampableMap } from './utils/beatmaps/catalogRescan';
+import { resolveSkinTheme } from './gameplay/mania/playfield/skins/skinTheme';
+import { cssColorToHex, parseCssColor } from './gameplay/mania/playfield/helpers/cssColor';
+import { applyLazerChrome, LazerDebugSmoke, LazerToolbar, NowPlayingPanel, TriangleField, updateRmUnit } from './screens/global/index';
+import { canUseNowPlaying, clampSeekTarget, pickAdjacentIndex, resolveNowPlayingDisplayTrack, resolveNowPlayingTrack, resolvePreviewMenuHandoff, shouldRestartTrack, type NowPlayingTrack, type PreviewMenuHandoff } from './utils/media/nowPlaying';
 import type { LazerMenuPhase } from './screens/menu/mainMenu';
 import GlobalFpsOverlay from './screens/global/globalFpsOverlay';
 import SmallScreenGate from './screens/global/smallScreenGate';
@@ -64,7 +66,7 @@ const PAGE_TRANSITION_VARIANTS = {
 const LOCAL_STORAGE_SETTINGS_KEY = 'rhythm_mania_v1_settings';
 const LOCAL_STORAGE_CUSTOM_MAPS_KEY = 'rhythm_mania_v1_custom_maps';
 
-import { DEFAULT_SETTINGS, HISTORY_LIMIT_UNLIMITED } from './settings/defaultSettings';
+import { DEFAULT_SETTINGS, HISTORY_LIMIT_UNLIMITED } from './utils/settings/defaultSettings';
 
 type AppRoute = {
   screen: GameScreen;
@@ -158,11 +160,20 @@ export default function App() {
     // Entering Song Select takes over audio: drop any stale handoff and let
     // the preview own Now Playing (menu track identity is re-adopted on exit).
     if (screen === 'select') menuHandoffRef.current = null;
+    // Overlay state is not URL-backed. Clear it before every route change so
+    // a menu overlay cannot travel over gameplay or another screen.
+    setShowSettings(false);
+    setShowFindBeatmapOverlay(false);
+    setIsNowPlayingOpen(false);
+    setIsNowPlayingHoverOpen(false);
     const href = screen === 'menu' ? '/' : `/${screen}`;
     navigateToPath(href);
   }, [navigateToPath, capturePreviewHandoff]);
 
-  const openSettings = useCallback(() => setShowSettings(true), []);
+  const openSettings = useCallback(() => {
+    if (currentScreenRef.current === 'play') return;
+    setShowSettings(true);
+  }, []);
 
   const leaveProfilePath = useCallback((screen: GameScreen = 'menu') => {
     navigateScreen(screen);
@@ -180,9 +191,15 @@ export default function App() {
   // Sync screen from URL path. Retired /profile and /settings routes fall back to the menu.
   useEffect(() => {
     const route = resolveRoute(path);
+    // Overlay state is independent from browser history. Reset it whenever
+    // the path changes so back/forward cannot reveal a stale global panel on
+    // an unrelated screen.
+    setShowSettings(false);
+    setShowFindBeatmapOverlay(false);
+    setIsNowPlayingOpen(false);
+    setIsNowPlayingHoverOpen(false);
     if (isRemovedProfilePath(path) || isRemovedSettingsPath(path) || ((route.screen === 'play' || route.screen === 'results') && !selectedBeatmap)) {
       setCurrentScreen('menu');
-      setShowSettings(false);
       if (typeof window !== 'undefined' && window.location.pathname === path) {
         window.history.replaceState({}, '', '/');
       }
@@ -233,6 +250,10 @@ export default function App() {
   }, []);
   const [scoreState, setScoreState] = useState<ScoreState | null>(null);
   const [lastHitErrors, setLastHitErrors] = useState<number[] | null>(null);
+  // Derived stats (UR, timing graph, per-column, progression) are session-only:
+  // set when a live run or a watched replay finishes in this session, cleared
+  // when a stored history record is merely viewed.
+  const [sessionStatsRecordId, setSessionStatsRecordId] = useState<string | null>(null);
   const [customMaps, setCustomMaps] = useState<Beatmap[]>([]);
   const [settings, setSettings] = useState<GameSettings>(() => {
     if (typeof window !== 'undefined') {
@@ -953,6 +974,9 @@ export default function App() {
   // Merges sanitized imported replay records into history; returns how many were new.
   // Also auto-downloads any missing beatmapsets referenced by sourceSetId.
   const extractRecordSourceSetId = (record: PlayHistoryRecord): number | null => {
+    if (typeof record?.beatmapsetID === 'number' && Number.isFinite(record.beatmapsetID) && record.beatmapsetID > 0) {
+      return record.beatmapsetID;
+    }
     if (typeof record?.sourceSetId === 'number' && Number.isFinite(record.sourceSetId) && record.sourceSetId > 0) {
       return record.sourceSetId;
     }
@@ -974,115 +998,285 @@ export default function App() {
     return null;
   };
 
+  const downloadAndStoreBeatmapset = async (
+    setId: number,
+    options: {
+      onProgress?: ((loaded: number, total: number) => void) | undefined;
+      knownChart?: { beatmapID: number; checksum: string; checksumAlgorithm: 'md5' | 'sha256' } | null | undefined;
+      rankStatus?: string | null | undefined;
+    } = {},
+  ): Promise<Beatmap[]> => {
+    setDownloadingSetIds(prev => Array.from(new Set([...prev, setId])));
+    try {
+      const blob = await downloadBeatmapsetArchive(
+        setId,
+        () => {},
+        (loaded, total) => options.onProgress?.(loaded, total),
+        MAX_COMPRESSED_SIZE_BYTES,
+      );
+      if (blob.size > MAX_COMPRESSED_SIZE_BYTES) {
+        throw new Error('Security Exception: Downloaded package exceeds the size limit.');
+      }
+      const arrayBuffer = await blob.arrayBuffer();
+      const zip = await JSZip.loadAsync(arrayBuffer);
+      validateZipLimits(zip);
+      const extractionBudget = createZipExtractionBudget();
+      const osuFiles = Object.keys(zip.files).filter(f => {
+        const entry = zip.files[f];
+        return !!entry && !entry.dir && f.toLowerCase().endsWith('.osu');
+      });
+      if (osuFiles.length === 0) throw new Error('Downloaded beatmapset contained no .osu files.');
+
+      const staged: Array<{ parsed: Beatmap; rawContent: ArrayBuffer; md5: string; sha256: string }> = [];
+      for (const fileKey of osuFiles) {
+        const zipEntry = zip.files[fileKey];
+        if (!zipEntry) continue;
+        const rawContent = await extractZipEntry(zipEntry, fileKey, extractionBudget);
+        const content = decodeBoundedUtf8(rawContent, `Beatmap file ${fileKey}`);
+        const parsed = parseBeatmap(content, fileKey);
+        if (!parsed) continue;
+        const md5 = await computeChecksum(rawContent, 'md5');
+        const sha256 = await computeChecksum(rawContent, 'sha256');
+        staged.push({ parsed, rawContent, md5: md5.toLowerCase(), sha256: sha256.toLowerCase() });
+      }
+      if (staged.length === 0) throw new Error('Downloaded beatmapset contained no playable .osu files.');
+
+      const officialCharts = await fetchOfficialChartsForSet(
+        setId,
+        staged[0]?.parsed.title,
+        staged[0]?.parsed.artist,
+      );
+      const pkgId = `osuapi_${setId}`;
+      const importedMaps: Beatmap[] = [];
+      for (const item of staged) {
+        const { parsed, md5, sha256 } = item;
+        const matched = findOfficialChartByChecksum(officialCharts, md5, sha256);
+        const chartRevisionId = matched
+          ? officialChartRevisionId(setId, matched)
+          : `osuapi_${setId}_b0_${md5}`;
+        parsed.id = chartRevisionId;
+        parsed.catalogSetId = pkgId;
+        parsed.catalogMapId = chartRevisionId;
+        parsed.chartRevisionId = chartRevisionId;
+        parsed.checksum = matched ? matched.checksum.toLowerCase() : md5;
+        parsed.checksumMd5 = md5;
+        parsed.checksumSha256 = sha256;
+        parsed.checksumAlgorithm = matched ? inferChecksumAlgorithm(matched.checksum) : 'md5';
+        if (matched && Number.isFinite(matched.starRating) && matched.starRating > 0) {
+          parsed.starRating = Number(matched.starRating);
+          parsed.starRatingSource = 'osu-api-download';
+          parsed.starRatingVersion = undefined;
+        }
+        if (matched) parsed.sourceChartId = matched.id;
+        const knownChecksum = options.knownChart?.checksum.toLowerCase();
+        if (options.knownChart && knownChecksum && (md5 === knownChecksum || sha256 === knownChecksum)) {
+          parsed.sourceChartId = options.knownChart.beatmapID;
+        }
+        const rankStatus = normalizeBeatmapStatus(options.rankStatus);
+        if (rankStatus) parsed.rankStatus = rankStatus;
+        parsed.isServerMap = true;
+        parsed.packageId = pkgId;
+        parsed.parentPackageId = pkgId;
+        parsed.sourceSetId = setId;
+        parsed.coverUrl = `https://assets.ppy.sh/beatmaps/${setId}/covers/slimcover@2x.jpg`;
+        parsed.isCached = true;
+        parsed.beatmapHash = computeBeatmapHash(parsed);
+        importedMaps.push(parsed);
+      }
+
+      await storageManager.savePackageWithBeatmaps(pkgId, `Beatmapset ${setId}`, new Blob([arrayBuffer]), importedMaps);
+      setCustomMaps(prev => {
+        const existing = new Set(prev.map(m => m.id));
+        const newOnes = importedMaps.filter(m => !existing.has(m.id));
+        return [...newOnes, ...prev];
+      });
+      preloadBeatmapBackgrounds(importedMaps);
+      return importedMaps;
+    } finally {
+      setDownloadingSetIds(prev => prev.filter(id => id !== setId));
+    }
+  };
+
+  const enrichRecordWithBeatmap = (
+    record: PlayHistoryRecord,
+    beatmap: Beatmap,
+    lookup?: CatboyBeatmapLookup | undefined,
+  ): PlayHistoryRecord => {
+    const identity = getBeatmapRhythmmaniaIdentity(beatmap);
+    const isLocal = record.beatmapStatus === 'local' || identity.isLocal;
+    return {
+      ...record,
+      beatmapId: beatmap.id,
+      beatmapTitle: beatmap.title || lookup?.title || record.beatmapTitle,
+      beatmapArtist: beatmap.artist || lookup?.artist || record.beatmapArtist,
+      beatmapStatus: isLocal ? 'local' : (record.beatmapStatus ?? identity.beatmapStatus),
+      beatmapID: isLocal ? 0 : (record.beatmapID && record.beatmapID > 0 ? record.beatmapID : identity.beatmapID),
+      beatmapsetID: isLocal ? -1 : (record.beatmapsetID && record.beatmapsetID > 0 ? record.beatmapsetID : identity.beatmapsetID),
+      rhythmmaniaID: isLocal
+        ? 'rm_local'
+        : (record.rhythmmaniaID && record.rhythmmaniaID !== 'rm_local' ? record.rhythmmaniaID : identity.rhythmmaniaID),
+      catalogSetId: isLocal ? null : (beatmap.catalogSetId || record.catalogSetId),
+      catalogMapId: isLocal ? null : (beatmap.catalogMapId || record.catalogMapId),
+      chartRevisionId: isLocal ? null : (beatmap.chartRevisionId || record.chartRevisionId),
+      checksum: isLocal ? undefined : (beatmap.checksum || record.checksum),
+      checksumAlgorithm: isLocal
+        ? (record.checksumAlgorithm ?? 'md5')
+        : (beatmap.checksumAlgorithm || record.checksumAlgorithm),
+      beatmapHash: isLocal ? (record.beatmapHash || beatmap.beatmapHash) : (beatmap.beatmapHash || record.beatmapHash),
+      isServerCatalogMap: !isLocal,
+      sourceSetId: isLocal ? null : (record.sourceSetId && record.sourceSetId > 0 ? record.sourceSetId : identity.beatmapsetID),
+      sourceChartId: isLocal ? null : (record.sourceChartId && record.sourceChartId > 0 ? record.sourceChartId : identity.beatmapID),
+      beatmapDifficulty: beatmap.difficulty || lookup?.difficultyName || record.beatmapDifficulty,
+    };
+  };
+
+  /**
+   * Import gate for `.rmr` v4 records: local records must match a chart already
+   * on this device by `beatmapHash`; online records are verified against
+   * Catboy by ID and downloaded first when missing.
+   */
+  const handleResolveReplayImport = async (
+    records: PlayHistoryRecord[],
+    onProgress: (event: ReplayImportProgressEvent) => void,
+  ): Promise<ReplayImportResolutionResult> => {
+    const accepted: PlayHistoryRecord[] = [];
+    const rejectionReasons: string[] = [];
+    let rejectedCount = 0;
+    const total = records.length;
+
+    let storedMaps: Beatmap[] = [];
+    try {
+      storedMaps = await storageManager.getAllBeatmaps();
+    } catch {
+      storedMaps = customMaps;
+    }
+    const byId = new Map<string, Beatmap>();
+    for (const map of [...customMaps, ...storedMaps]) {
+      if (!byId.has(map.id)) byId.set(map.id, map);
+    }
+    let available = [...byId.values()];
+    const downloadedSets = new Map<number, Beatmap[]>();
+
+    for (let index = 0; index < records.length; index++) {
+      const record = records[index];
+      if (!record) continue;
+      const identity = getRecordRhythmmaniaIdentity(record);
+      onProgress({
+        stage: 'verifying',
+        message: `Checking replay ${index + 1} of ${total}: looking for its map on this device…`,
+        current: index,
+        total,
+      });
+
+      if (identity.isLocal) {
+        const matched = record.beatmapHash
+          ? available.find(b => b.beatmapHash === record.beatmapHash) ?? null
+          : null;
+        if (!matched) {
+          rejectedCount++;
+          rejectionReasons.push(`Map for this replay does not exist on this device (beatmapHash ${record.beatmapHash || 'missing'}).`);
+          continue;
+        }
+        accepted.push(enrichRecordWithBeatmap(record, matched));
+        continue;
+      }
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        rejectedCount++;
+        rejectionReasons.push('You are offline. Online replay maps must be verified with Catboy before import.');
+        continue;
+      }
+
+      let lookup: CatboyBeatmapLookup;
+      try {
+        lookup = await verifyRecordWithCatboy(record);
+      } catch (e) {
+        rejectedCount++;
+        rejectionReasons.push(`Catboy verification failed for ${record.id}: ${e instanceof Error ? e.message : String(e)}`);
+        continue;
+      }
+
+      let matched = findMatchingBeatmap(record, available);
+      if (!matched) {
+        const setId = identity.beatmapsetID;
+        let downloaded = downloadedSets.get(setId);
+        if (!downloaded) {
+          onProgress({
+            stage: 'downloading-map',
+            message: `Downloading beatmapset ${setId}…`,
+            current: index,
+            total,
+            percent: 0,
+          });
+          try {
+            downloaded = await downloadAndStoreBeatmapset(setId, {
+              knownChart: {
+                beatmapID: identity.beatmapID,
+                checksum: identity.checksum ?? '',
+                checksumAlgorithm: identity.checksumAlgorithm ?? 'md5',
+              },
+              rankStatus: lookup.status,
+              onProgress: (loaded, totalBytes) => onProgress({
+                stage: 'downloading-map',
+                message: `Downloading beatmapset ${setId}…`,
+                current: index,
+                total,
+                percent: totalBytes > 0 ? (loaded / totalBytes) * 100 : undefined,
+              }),
+            });
+            downloadedSets.set(setId, downloaded);
+            available = [...downloaded, ...available];
+          } catch (e) {
+            rejectedCount++;
+            rejectionReasons.push(`Could not download beatmapset ${setId} for ${record.id}: ${e instanceof Error ? e.message : String(e)}`);
+            continue;
+          }
+        }
+        matched = findMatchingBeatmap(record, available)
+          || downloaded.find(b => {
+            const bid = getBeatmapRhythmmaniaIdentity(b);
+            return bid.beatmapID === identity.beatmapID && bid.beatmapsetID === identity.beatmapsetID;
+          })
+          || downloaded.find(b => b.checksum?.toLowerCase() === identity.checksum?.toLowerCase())
+          || null;
+        if (!matched) {
+          rejectedCount++;
+          rejectionReasons.push(`Downloaded beatmapset ${setId} does not contain verified difficulty ${identity.beatmapID}.`);
+          continue;
+        }
+      }
+
+      onProgress({
+        stage: 'loading-replay',
+        message: `Loading replay ${index + 1} of ${total}…`,
+        current: index + 1,
+        total,
+        percent: total > 0 ? ((index + 1) / total) * 100 : 100,
+      });
+      accepted.push(enrichRecordWithBeatmap(record, matched, lookup));
+    }
+
+    onProgress({
+      stage: 'ready',
+      message: 'Replay import ready.',
+      current: total,
+      total,
+      percent: 100,
+    });
+    return { records: accepted, rejectedCount, rejectionReasons };
+  };
+
   const handleImportRecords = (records: PlayHistoryRecord[]): number => {
     const existingIds = new Set(playHistory.map(r => r.id));
     const fresh = records.filter(r => !existingIds.has(r.id));
     if (fresh.length === 0) return 0;
     setPlayHistory(prev => {
-       const merged = historyLimit > 0 ? [...fresh, ...prev].slice(0, historyLimit) : [...fresh, ...prev];
+      const merged = historyLimit > 0 ? [...fresh, ...prev].slice(0, historyLimit) : [...fresh, ...prev];
       if (typeof window !== 'undefined') {
         return persistPlayHistory(merged);
       }
       return merged;
     });
-    void (async () => {
-      const resolvedSetIds: number[] = [];
-      for (const r of fresh) {
-        let setId = extractRecordSourceSetId(r);
-        if (!setId && r.beatmapTitle) {
-          setId = await searchOsuBeatmapSetId(r.beatmapTitle, r.beatmapArtist);
-        }
-        if (typeof setId === 'number' && Number.isFinite(setId) && setId > 0 && !resolvedSetIds.includes(setId)) {
-          resolvedSetIds.push(setId);
-        }
-      }
-      const missingSetIds = resolvedSetIds.filter(setId =>
-        !customMaps.some(m => m.sourceSetId === setId || String(m.catalogSetId || '').replace(/^osuapi_/, '') === String(setId))
-      );
-      if (missingSetIds.length > 0) {
-        setDownloadingSetIds(prev => Array.from(new Set([...prev, ...missingSetIds])));
-      }
-      for (const setId of missingSetIds) {
-        try {
-          const blob = await downloadBeatmapsetArchive(setId, () => {}, () => {}, MAX_COMPRESSED_SIZE_BYTES);
-          if (blob.size > MAX_COMPRESSED_SIZE_BYTES) continue;
-          const arrayBuffer = await blob.arrayBuffer();
-          const zip = await JSZip.loadAsync(arrayBuffer);
-          validateZipLimits(zip);
-          const extractionBudget = createZipExtractionBudget();
-          const osuFiles = Object.keys(zip.files).filter(f => {
-            const entry = zip.files[f];
-            return !!entry && !entry.dir && f.toLowerCase().endsWith('.osu');
-          });
-          if (osuFiles.length === 0) continue;
-          const importedMaps: Beatmap[] = [];
-          const pkgId = `osuapi_${setId}`;
-          const staged: Array<{ parsed: Beatmap; rawContent: ArrayBuffer; md5: string; sha256: string }> = [];
-          for (const fileKey of osuFiles) {
-            const zipEntry = zip.files[fileKey];
-            if (!zipEntry) continue;
-            const rawContent = await extractZipEntry(zipEntry, fileKey, extractionBudget);
-            const content = decodeBoundedUtf8(rawContent, `Beatmap file ${fileKey}`);
-            const parsed = parseBeatmap(content, fileKey);
-            if (!parsed) continue;
-            const md5 = await computeChecksum(rawContent, 'md5');
-            const sha256 = await computeChecksum(rawContent, 'sha256');
-            staged.push({ parsed, rawContent, md5: md5.toLowerCase(), sha256: sha256.toLowerCase() });
-          }
-          if (staged.length === 0) continue;
-          const officialCharts = await fetchOfficialChartsForSet(
-            setId,
-            staged[0]?.parsed.title,
-            staged[0]?.parsed.artist,
-          );
-          for (const item of staged) {
-            const { parsed, md5, sha256 } = item;
-            const matched = findOfficialChartByChecksum(officialCharts, md5, sha256);
-            const chartRevisionId = matched
-              ? officialChartRevisionId(setId, matched)
-              : `osuapi_${setId}_b0_${md5}`;
-            parsed.id = chartRevisionId;
-            parsed.catalogSetId = pkgId;
-            parsed.catalogMapId = chartRevisionId;
-            parsed.chartRevisionId = chartRevisionId;
-            parsed.checksum = matched
-              ? matched.checksum.toLowerCase()
-              : md5;
-            parsed.checksumMd5 = md5;
-            parsed.checksumSha256 = sha256;
-            parsed.checksumAlgorithm = matched
-              ? inferChecksumAlgorithm(matched.checksum)
-              : 'md5';
-            if (matched && Number.isFinite(matched.starRating) && matched.starRating > 0) {
-              parsed.starRating = Number(matched.starRating);
-              parsed.starRatingSource = 'osu-api-download';
-              parsed.starRatingVersion = undefined;
-            }
-            parsed.isServerMap = true;
-            parsed.packageId = pkgId;
-            parsed.parentPackageId = pkgId;
-            parsed.sourceSetId = setId;
-            parsed.coverUrl = `https://assets.ppy.sh/beatmaps/${setId}/covers/slimcover@2x.jpg`;
-            parsed.isCached = true;
-            parsed.beatmapHash = computeBeatmapHash(parsed);
-            importedMaps.push(parsed);
-          }
-          if (importedMaps.length > 0) {
-            await storageManager.savePackageWithBeatmaps(pkgId, `Beatmapset ${setId}`, new Blob([arrayBuffer]), importedMaps);
-            setCustomMaps(prev => {
-              const existing = new Set(prev.map(m => m.id));
-              const newOnes = importedMaps.filter(m => !existing.has(m.id));
-              return [...newOnes, ...prev];
-            });
-            preloadBeatmapBackgrounds(importedMaps);
-          }
-        } catch (e) {
-          console.warn(`Auto-download for beatmapset ${setId} failed:`, e);
-        } finally {
-          setDownloadingSetIds(prev => prev.filter(id => id !== setId));
-        }
-      }
-    })();
     return fresh.length;
   };
 
@@ -1779,6 +1973,7 @@ export default function App() {
     // others' replays (not in playHistory) the lookup naturally yields no activeRecord, which
     // keeps the limited results view as intended.
     setScoreState({ ...finalScore, recordId: activeReplayRecord?.id || newRecordId });
+    setSessionStatsRecordId(activeReplayRecord?.id || newRecordId);
     navigateScreen('results');
   };
 
@@ -1787,6 +1982,7 @@ export default function App() {
     releaseBeatmapAssets(selectedBeatmap);
     setActiveReplayRecord(null);
     setLastHitErrors(null);
+    setSessionStatsRecordId(null);
     setSelectedBeatmap(null);
     navigateScreen('select');
   };
@@ -1840,8 +2036,14 @@ export default function App() {
           setMenuPhase('idle');
           leaveProfilePath('menu');
         }}
-        onOpenListing={() => setShowFindBeatmapOverlay((prev) => !prev)}
-        onToggleNowPlaying={() => setIsNowPlayingOpen((prev) => !prev)}
+        onOpenListing={() => {
+          if (currentScreenRef.current === 'play') return;
+          setShowFindBeatmapOverlay((prev) => !prev);
+        }}
+        onToggleNowPlaying={() => {
+          if (!canUseNowPlaying(currentScreenRef.current)) return;
+          setIsNowPlayingOpen((prev) => !prev);
+        }}
         onNowPlayingHoverChange={handleNowPlayingHoverChange}
         isListingOpen={showFindBeatmapOverlay}
         isNowPlayingOpen={isNowPlayingPanelOpen}
@@ -1984,6 +2186,7 @@ export default function App() {
                 playHistory={playHistory}
                 currentMods={settings.selectedMods}
                 hitErrors={lastHitErrors}
+                sessionStatsRecordId={sessionStatsRecordId}
                 playerName={settings.localDisplayName}
                 onRetry={handleRetrySong}
                 onWatchReplay={(record) => {
@@ -2033,6 +2236,7 @@ export default function App() {
                   onViewResult={(record) => {
                     setActiveReplayRecord(null);
                     setLastHitErrors(null);
+                    setSessionStatsRecordId(null);
                     setScoreState(record.scoreState);
                     const baseId = record.beatmapId.includes('_converted_')
                       ? record.beatmapId.split('_converted_')[0]
@@ -2056,6 +2260,7 @@ export default function App() {
                   onClearHistory={handleClearHistory}
                   onDeleteRecord={handleDeleteHistoryRecord}
                   onImportRecords={handleImportRecords}
+                  onResolveReplayImport={handleResolveReplayImport}
                   historyLimit={historyLimit}
                   onSetHistoryLimit={handleSetHistoryLimit}
                   settings={settings}
@@ -2069,14 +2274,14 @@ export default function App() {
       </main>
 
       <SettingsScreen
-        open={showSettings}
+        open={showSettings && currentScreen !== 'play'}
         onClose={() => setShowSettings(false)}
         settings={settings}
         updateSettings={updateSettings}
       />
 
       <OnlineBeatmapCatalog
-        open={showFindBeatmapOverlay}
+        open={showFindBeatmapOverlay && currentScreen !== 'play'}
         onClose={() => setShowFindBeatmapOverlay(false)}
         customMaps={customMaps}
         onImportPackage={handleImportPackage}

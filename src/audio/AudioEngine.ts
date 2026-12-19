@@ -10,7 +10,7 @@
  * from: https://github.com/yumo-ymspace/RhythmMania
  */
 
-import { assertSafeAssetUrl } from '../utils/securityLimits';
+import { assertSafeAssetUrl } from '../utils/ui-support/securityLimits';
 
 type BrowserAudioContextConstructor = typeof AudioContext;
 

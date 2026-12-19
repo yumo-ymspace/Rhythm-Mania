@@ -12,7 +12,7 @@
 
 import { useMemo } from 'react';
 import type { ScoreProgressionSample } from '../../../types';
-import { buildProgressionGraphModel, type ProgressionGraphPoint } from '../../../utils/scoreProgression';
+import { buildProgressionGraphModel, type ProgressionGraphPoint } from '../../../utils/scoring/scoreProgression';
 
 interface ScoreProgressionGraphProps {
   samples?: ScoreProgressionSample[] | null | undefined;

@@ -37,7 +37,7 @@
  *   Download: https://mirror.nekoha.moe/api/download/<SetID>.
  */
 
-import { readBoundedResponse } from '../../src/utils/boundedResponse.js';
+import { readBoundedResponse } from '../../src/utils/api/boundedResponse.js';
 
 export interface MirrorChart {
   id: number;

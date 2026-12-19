@@ -1,7 +1,7 @@
 {
-  "name": "RhythmMania",
+  "name": "Rhythm Mania",
   "version": "%APP_VERSION%",
-  "short_name": "RhythmMania",
+  "short_name": "Rhythm Mania",
   "description": "A high-performance browser rhythm game for 1K-10K mania maps.",
   "id": "/",
   "start_url": "/",

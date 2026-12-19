@@ -23,20 +23,20 @@ import {
   Trash2,
 } from 'lucide-react';
 import { type Beatmap, type ScoreState, type PlayHistoryRecord } from '../../../types';
-import { sanitizeCssUrl } from '../../../utils/securityLimits';
-import { downloadReplayExport } from '../../../utils/replayTransfer';
-import { computeGradeFromScoreState, countMapJudgements } from '../../../ruleset/mania/scoreProcessor';
-import { JUDGEMENT_COLORS, JUDGEMENT_UPPERCASE_NAMES } from '../../../ruleset/mania/judgements';
+import { sanitizeCssUrl } from '../../../utils/ui-support/securityLimits';
+import { downloadReplayExport } from '../../../utils/replays/replayTransfer';
+import { computeGradeFromScoreState, countMapJudgements } from '../../../gameplay/mania/ruleset/scoreProcessor';
+import { JUDGEMENT_COLORS, JUDGEMENT_UPPERCASE_NAMES } from '../../../gameplay/mania/ruleset/judgements';
 import type { JudgementType } from '../../../types';
 import HitErrorGraph from './hitErrorGraph';
 import ScoreProgressionGraph from './scoreProgressionGraph';
-import { buildColumnJudgementRows } from '../../../utils/performanceMetrics';
-import { resolveStarRating } from '../../../utils/starRating';
-import { getSpeedMultiplier } from '../../../ruleset/mania/hitWindows';
-import { formatPenar } from '../../../utils/penar';
-import { resolvePanelDragScroll, resolveCenteredPanelScrollLeft } from '../../../utils/panelDrag';
-import { scoreRevealAt, FILL_DELAY_MS, FILL_DURATION_MS, type ScoreReveal } from '../../../utils/scoreReveal';
-import { TriangleField } from '../../../ui/lazer';
+import { buildColumnJudgementRows } from '../../../utils/scoring/performanceMetrics';
+import { resolveStarRating } from '../../../utils/beatmaps/starRating';
+import { getSpeedMultiplier } from '../../../gameplay/mania/ruleset/hitWindows';
+import { formatPenar } from '../../../utils/scoring/penar';
+import { resolvePanelDragScroll, resolveCenteredPanelScrollLeft } from '../../../utils/ui-support/panelDrag';
+import { scoreRevealAt, FILL_DELAY_MS, FILL_DURATION_MS, type ScoreReveal } from '../../../utils/scoring/scoreReveal';
+import { TriangleField } from '../../global/index';
 
 interface ResultsScreenProps {
   scoreState: ScoreState;
@@ -44,6 +44,7 @@ interface ResultsScreenProps {
   playHistory?: PlayHistoryRecord[];
   currentMods?: string[] | undefined;
   hitErrors?: number[] | null;
+  sessionStatsRecordId?: string | null | undefined;
   playerName?: string | undefined;
   onRetry: () => void;
   onWatchReplay?: ((record: PlayHistoryRecord) => Promise<{ success: boolean; error?: string }> | void) | undefined;
@@ -238,6 +239,7 @@ export default function ResultsScreen({
   playHistory = [],
   currentMods,
   hitErrors,
+  sessionStatsRecordId,
   playerName,
   onRetry,
   onWatchReplay,
@@ -297,6 +299,15 @@ export default function ResultsScreen({
   }, [selectedRecordId, mapRecords, scoreState]);
 
   const activeScoreState = activeRecord ? activeRecord.scoreState : scoreState;
+  // Derived statistics are session-only: they render from the just-finished
+  // live/watch `scoreState` prop, never from a stored/imported record. Viewing
+  // a history result clears `sessionStatsRecordId` in App, so those panels
+  // fall back to the "watch the replay" prompt.
+  const hasSessionStats = Boolean(
+    sessionStatsRecordId
+    && (activeRecord ? activeRecord.id === sessionStatsRecordId : scoreState.recordId === sessionStatsRecordId),
+  );
+  const derivedScoreState = hasSessionStats ? scoreState : null;
   const activeMods = activeRecord ? activeRecord.mods : currentMods || undefined;
   const { score, maxCombo, accuracy } = activeScoreState;
   const scoreReveal = useScoreReveal(accuracy, score, activeRecord?.id ?? scoreState.recordId ?? 'current');
@@ -313,15 +324,15 @@ export default function ResultsScreen({
   }, [mapRecords, activeRecord, scoreState.recordId, score, activeScoreState.isAutoplay, activeMods]);
 
   const penarStarRating =
-    activeScoreState.penar &&
-    typeof activeScoreState.penar.starRating === 'number' &&
-    Number.isFinite(activeScoreState.penar.starRating) &&
-    activeScoreState.penar.starRating >= 0
-      ? activeScoreState.penar.starRating
+    derivedScoreState?.penar &&
+    typeof derivedScoreState.penar.starRating === 'number' &&
+    Number.isFinite(derivedScoreState.penar.starRating) &&
+    derivedScoreState.penar.starRating >= 0
+      ? derivedScoreState.penar.starRating
       : null;
   const starRating = penarStarRating ?? resolveStarRating(beatmap, getSpeedMultiplier(activeMods));
   const totalJudgements = countMapJudgements(beatmap.notes);
-  const displayName = activeRecord?.playedBy?.trim() || playerName?.trim() || 'Guest';
+  const displayName = (activeRecord?.username && activeRecord.username !== 'guest-local' ? activeRecord.username : activeRecord?.playedBy?.trim()) || playerName?.trim() || 'Guest';
   const isJustFinished = !onBackToHistory;
   const playedAt = activeRecord?.timestamp ?? null;
 
@@ -344,9 +355,9 @@ export default function ResultsScreen({
   }));
 
   const activeRank = activeRecord ? rankedRecords.findIndex((r) => r.id === activeRecord.id) + 1 : 0;
-  const columnRows = buildColumnJudgementRows(activeScoreState.columnJudgements, beatmap.keyCount);
+  const columnRows = buildColumnJudgementRows(derivedScoreState?.columnJudgements ?? [], beatmap.keyCount);
   const hasColumnData = columnRows.some((r) => r.total > 0);
-  const hasProgressionData = Boolean(activeScoreState.progressionSamples && activeScoreState.progressionSamples.length >= 2);
+  const hasProgressionData = Boolean(derivedScoreState?.progressionSamples && derivedScoreState.progressionSamples.length >= 2);
 
   /* lazer ScorePanel.OnClick: contracted click expands (focuses) the panel;
    * clicking the already-expanded panel fires PostExpandAction, which toggles
@@ -365,7 +376,7 @@ export default function ResultsScreen({
   };
 
   const hasTimingData = Boolean(
-    hitErrors && hitErrors.length >= 2 && (!activeRecord || activeRecord.id === scoreState.recordId),
+    hasSessionStats && hitErrors && hitErrors.length >= 2,
   );
   const averageHitError = useMemo(() => {
     if (!hasTimingData || !hitErrors || hitErrors.length === 0) return null;
@@ -765,11 +776,11 @@ export default function ResultsScreen({
                   <h3 className="text-[14px] font-semibold text-white">Performance Breakdown</h3>
                   <div className="mt-2">
                     {[
-                      { label: 'PENAR', value: formatPenar(activeScoreState.penar) },
+                      { label: 'PENAR', value: formatPenar(derivedScoreState?.penar ?? null) },
                       { label: 'Star Rating', value: `★ ${starRating.toFixed(2)}` },
                       { label: 'Accuracy', value: `${accuracy.toFixed(2)}%` },
                       { label: 'Max Combo', value: `${maxCombo.toLocaleString()} / ${totalJudgements.toLocaleString()}` },
-                      { label: 'Combo Breaks', value: activeScoreState.comboBreakCount != null ? String(activeScoreState.comboBreakCount) : '—' },
+                      { label: 'Combo Breaks', value: derivedScoreState?.comboBreakCount != null ? String(derivedScoreState.comboBreakCount) : '—' },
                       { label: 'Misses', value: activeScoreState.missCount.toLocaleString() },
                       { label: 'Total Hits', value: judgements.reduce((sum, j) => sum + j.count, 0).toLocaleString() },
                       { label: 'Keys', value: `${beatmap.keyCount}K` },
@@ -787,11 +798,11 @@ export default function ResultsScreen({
                   <h3 className="text-[14px] font-semibold text-white">Timing Distribution</h3>
                   {hasTimingData && hitErrors ? (
                     <>
-                      <HitErrorGraph errors={hitErrors} unstableRate={activeScoreState.unstableRate} />
+                      <HitErrorGraph errors={hitErrors} unstableRate={derivedScoreState?.unstableRate ?? null} />
                       <div className="mt-2">
                         {[
                           { label: 'Average Hit Error', value: averageHitError != null ? `${averageHitError >= 0 ? '+' : ''}${averageHitError.toFixed(1)}ms` : '—' },
-                          { label: 'Unstable Rate', value: activeScoreState.unstableRate != null ? activeScoreState.unstableRate.toFixed(1) : '—' },
+                          { label: 'Unstable Rate', value: derivedScoreState?.unstableRate != null ? derivedScoreState.unstableRate.toFixed(1) : '—' },
                         ].map((row) => (
                           <div key={row.label} className="flex items-center justify-between border-b border-white/8 py-1.5 text-[13px]">
                             <span className="text-white/65">{row.label}</span>
@@ -861,7 +872,7 @@ export default function ResultsScreen({
                   <section>
                     <h3 className="text-[14px] font-semibold text-white">Score Progression</h3>
                     <div className="mt-2">
-                      <ScoreProgressionGraph samples={activeScoreState.progressionSamples} />
+                      <ScoreProgressionGraph samples={derivedScoreState?.progressionSamples} />
                     </div>
                   </section>
                 )}
@@ -931,7 +942,7 @@ export default function ResultsScreen({
             type="button"
             title={activeRecord ? 'Export this run as a replay file' : 'No saved run to export'}
             disabled={!activeRecord}
-            onClick={() => activeRecord && downloadReplayExport([activeRecord], `${activeRecord.beatmapArtist} - ${activeRecord.beatmapTitle}`)}
+            onClick={() => activeRecord && downloadReplayExport([activeRecord], `${activeRecord.beatmapArtist} - ${activeRecord.beatmapTitle}`, { beatmaps: [beatmap] })}
             className="flex h-[50px] w-[288px] max-w-[52vw] cursor-pointer items-center justify-center gap-2 rounded-xs bg-[#88b300] text-white shadow-md transition-[filter] hover:brightness-110 active:scale-[0.98] disabled:cursor-default disabled:opacity-40"
           >
             <Download className="h-5 w-5" />

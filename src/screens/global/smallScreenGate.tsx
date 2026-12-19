@@ -12,7 +12,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Maximize, MonitorSmartphone, TriangleAlert } from 'lucide-react';
-import { FullscreenManager } from '../../utils/fullscreenManager';
+import { FullscreenManager } from '../../utils/media/fullscreenManager';
 
 export const SMALL_SCREEN_MIN_WIDTH = 1166;
 export const SMALL_SCREEN_MIN_HEIGHT = 576;

@@ -11,7 +11,7 @@
  */
 
 @import "tailwindcss";
-@import "./ui/lazer/tokens.css";
+@import "./screens/global/tokens.css";
 
 /* Self-hosted variable fonts — files live in public/fonts (served from /fonts).
    Replaces the Google Fonts @import so text renders offline and behind adblockers. */

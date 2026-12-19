@@ -12,9 +12,10 @@
 
 import { BookOpen, MessageSquareWarning } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { LazerCookie, TriangleField, ButtonSystem, SelectionLegalStrip, type ButtonSystemPhase, LAZER_EASE_OUT_EXPO, lazerCompactCookieX, useLazerReducedMotion } from '../../ui/lazer';
+import { motion } from 'motion/react';
+import { LazerCookie, TriangleField, SelectionLegalStrip, LAZER_EASE_OUT_EXPO, lazerCompactCookieX, useLazerReducedMotion } from '../global/index';
 import { playMenuSound } from '../../audio/menuSounds';
+import { LandingMenu } from './landingMenu';
 
 export type LazerMenuPhase = 'idle' | 'top-level' | 'play';
 
@@ -318,21 +319,16 @@ export const MainMenu = ({
         />
       </motion.div>
 
-      <AnimatePresence>
-        {phase !== 'idle' && (
-          <ButtonSystem
-            key="lazer-button-system"
-            phase={phase as ButtonSystemPhase}
-            onSelectPlay={handleSelectPlayWithSound}
-            onSelectSolo={handleSelectSoloWithSound}
-            onOpenSettings={onOpenSettings}
-            onOpenBrowse={onOpenBrowse}
-            onBackToTopLevel={returnTopLevel}
-            onIdleTimeout={returnIdle}
-            skipStripEnterAnimation={skipStripEnter}
-          />
-        )}
-      </AnimatePresence>
+      <LandingMenu
+        phase={phase}
+        onSelectPlay={handleSelectPlayWithSound}
+        onSelectSolo={handleSelectSoloWithSound}
+        onOpenSettings={onOpenSettings}
+        onOpenBrowse={onOpenBrowse}
+        onBackToTopLevel={returnTopLevel}
+        onIdleTimeout={returnIdle}
+        skipStripEnterAnimation={skipStripEnter}
+      />
 
       <motion.div
         className="lazer-main-menu-cookie"

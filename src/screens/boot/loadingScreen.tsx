@@ -16,11 +16,11 @@ import {
   BOOT_STATIC_ASSETS,
   preloadStaticAssets,
   waitForBootFonts,
-} from '../../utils/assetPreloader';
+} from '../../utils/media/assetPreloader';
 import {
   prepareLaunchMenuTrack,
   type PreparedLaunchTrack,
-} from '../../utils/launchMenuTrack';
+} from '../../utils/media/launchMenuTrack';
 import { MENU_FALLBACK_TRACK, waitForMenuMusicCanPlay, warmMenuMusic } from '../../audio/menuMusic';
 
 export type { PreparedLaunchTrack };

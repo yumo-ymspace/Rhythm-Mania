@@ -11,7 +11,7 @@
  */
 
 export type NoteType = 'normal' | 'hold';
-export type HoldRulesVersion = 1 | 2 | 3;
+export type HoldRulesVersion = 3;
 
 export type StarRatingSource = 'osu-api-download' | 'chart-content' | 'legacy-fallback';
 
@@ -46,15 +46,8 @@ export interface HitObject {
   earlyReleaseTime?: number | undefined;
   tailResumedTime?: number | undefined;
   releaseZoneArmedTime?: number | undefined;
-  nextTailTickTime?: number | undefined;
-  tailTickStartTime?: number | undefined;
-  tailTickEndTime?: number | undefined;
-  tailTickIntervalMs?: number | undefined;
-  tailMissRunActive?: boolean | undefined;
-  clearedTailIntervals?: Array<{ startTime: number; endTime: number }> | undefined;
-  missedTailIntervals?: Array<{ startTime: number; endTime: number }> | undefined;
   holdRulesVersion?: HoldRulesVersion | undefined;
-  holdState?: import('./ruleset/mania/holdNote').HoldNoteState | undefined;
+  holdState?: import('./gameplay/mania/ruleset/holdNote').HoldNoteState | undefined;
   hitSound?: number | undefined;
   hitSample?: HitSample | undefined;
 
@@ -195,6 +188,9 @@ export interface ScoreProgressionSample {
 
 export type ReplaySource = 'guest-local' | 'account-local' | 'server-remote' | 'imported';
 
+/** Chart provenance written to `.rmr` v4 files. `local` means no osu! origin. */
+export type BeatmapStatus = 'ranked' | 'approved' | 'qualified' | 'loved' | 'graveyard' | 'pending' | 'wip' | 'local';
+
 export type UploadEligibility =
   | 'eligible'
   | 'ineligible_local_map'
@@ -218,6 +214,40 @@ export interface ReplayClientInfo {
   appVersion: string;
 }
 
+/** Device info written at the top level (`exportDeviceInfo`) of a `.rmr` v4 file. */
+export interface ReplayExportDeviceInfo extends ReplayClientInfo {
+  exportedAt: number;
+}
+
+/** One record as written to a `.rmr` v4 file. Derived statistics are intentionally absent. */
+export interface RmrRecord {
+  playId: string;
+  username: string;
+  beatmapStatus: BeatmapStatus;
+  timestamp: number;
+  checksumAlgorithm: 'md5' | 'sha256';
+  beatmapID: number;
+  beatmapsetID: number;
+  rhythmmaniaID: string;
+  beatmapHash: string;
+  holdRulesVersion: 3;
+  keyCount: number;
+  score: number;
+  accuracy: number;
+  maxCombo: number;
+  perfectCount: number;
+  greatCount: number;
+  goodCount: number;
+  okCount: number;
+  mehCount: number;
+  missCount: number;
+  grade: string;
+  completed: boolean;
+  failed: boolean;
+  mods: string[];
+  replayFrames: ReplayFrame[];
+}
+
 export interface PlayHistoryRecord {
   id: string;
   timestamp: number;
@@ -236,7 +266,12 @@ export interface PlayHistoryRecord {
   mods?: string[] | undefined;
 
   // Versioned replay schema & canonical catalog identity fields
-  schemaVersion?: number | undefined; // e.g. 3
+  schemaVersion?: number | undefined; // internal history shape; `.rmr` files are schema 4
+  username?: string | undefined; // player label from `.rmr` v4 (`guest-local` until accounts exist)
+  beatmapStatus?: BeatmapStatus | undefined;
+  beatmapID?: number | undefined; // osu! difficulty id; 0 for local charts in `.rmr` v4
+  beatmapsetID?: number | undefined; // osu! set id; -1 for local charts in `.rmr` v4
+  rhythmmaniaID?: string | undefined; // `rm_<beatmapID>_<beatmapsetID>_<checksum>` or `rm_local`
   replaySource?: ReplaySource | undefined;
   catalogSetId?: string | null | undefined; // e.g., 'osuapi_12345'
   catalogMapId?: string | null | undefined; // e.g., 'osuapi_12345_b67890_checksum'
@@ -248,7 +283,6 @@ export interface PlayHistoryRecord {
   uploadStatus?: UploadStatus | undefined;
   isServerCatalogMap?: boolean | undefined;
   holdRulesVersion?: HoldRulesVersion | undefined;
-  holdTickIntervalMs?: number | undefined;
 
   // Extended metadata for .rmr exports (v3)
   sourceSetId?: number | null | undefined;
@@ -305,6 +339,8 @@ export interface GameSettings {
   laneSeparatorOpacity?: number | undefined; // 0.0 to 1.0 (opacity for lane divider lines)
   playfieldWidthPercent?: number | undefined; // width of lanes as percent of screen width (5 to 30, default 15)
   selectedMods?: string[] | undefined; // list of active gameplay modifiers (e.g., 'NF', 'HD', 'HR', 'DT')
+  startKey?: string | undefined; // pre-play start keybind
+  backKey?: string | undefined; // pre-play/replay back or exit keybind
   pauseKey?: string | undefined; // gameplay pause/resume keybind
   retryKey?: string | undefined; // gameplay quick retry keybind
   skipIntroKey?: string | undefined; // gameplay skip-intro keybind

@@ -1,15 +1,15 @@
 <div align="center">
 
 ```
-██████╗ ██╗  ██╗██╗   ██╗████████╗██╗  ██╗███╗   ███╗███╗   ███╗ █████╗ ███╗   ██╗██╗ █████╗
-██╔══██╗██║  ██║╚██╗ ██╔╝╚══██╔══╝██║  ██║████╗ ████║████╗ ████║██╔══██╗████╗  ██║██║██╔══██╗
-██████╔╝███████║ ╚████╔╝    ██║   ███████║██╔████╔██║██╔████╔██║███████║██╔██╗ ██║██║███████║
-██╔══██╗██╔══██║  ╚██╔╝     ██║   ██╔══██║██║╚██╔╝██║██║╚██╔╝██║██╔══██║██║╚██╗██║██║██╔══██║
-██║  ██║██║  ██║   ██║      ██║   ██║  ██║██║ ╚═╝ ██║██║ ╚═╝ ██║██║  ██║██║ ╚████║██║██║  ██║
-╚═╝  ╚═╝╚═╝  ╚═╝   ╚═╝      ╚═╝   ╚═╝  ╚═╝╚═╝     ╚═╝╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝╚═╝  ╚═╝
+██████╗ ██╗  ██╗██╗   ██╗████████╗██╗  ██╗███╗   ███╗       ███╗   ███╗ █████╗ ███╗   ██╗██╗ █████╗
+██╔══██╗██║  ██║╚██╗ ██╔╝╚══██╔══╝██║  ██║████╗ ████║       ████╗ ████║██╔══██╗████╗  ██║██║██╔══██╗
+██████╔╝███████║ ╚████╔╝    ██║   ███████║██╔████╔██║       ██╔████╔██║███████║██╔██╗ ██║██║███████║
+██╔══██╗██╔══██║  ╚██╔╝     ██║   ██╔══██║██║╚██╔╝██║       ██║╚██╔╝██║██╔══██║██║╚██╗██║██║██╔══██║
+██║  ██║██║  ██║   ██║      ██║   ██║  ██║██║ ╚═╝ ██║       ██║ ╚═╝ ██║██║  ██║██║ ╚████║██║██║  ██║
+╚═╝  ╚═╝╚═╝  ╚═╝   ╚═╝      ╚═╝   ╚═╝  ╚═╝╚═╝     ╚═╝       ╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝╚═╝  ╚═╝
 ```
 
-**RhythmMania** · Beta
+**Rhythm Mania**
 
 Browser-native vertical-scroll rhythm game (osu!mania-style, mode 3 only, **1K–10K**).
 
@@ -50,7 +50,7 @@ Stack: React 19 + Vite 8 + Tailwind 4 + TypeScript 5.9 (strict), JSZip, Motion, 
 
 Parser accepts osu! mode 3 only, 1K–10K. Local files go to IndexedDB; catalog sets stream in-browser from `catboy.best/d/<id>` with Nekoha fallback (the API never serves bytes).
 
-Import limits: 100 MiB compressed, 250 MiB extracted, 500 entries, 80 MiB/entry, 20k notes, 5k timing points, 2 MiB `.osu`, 2048-char URLs.
+Import limits: 100 MiB compressed, 250 MiB extracted, 500 entries, 80 MiB/entry, 50k notes, 5k timing points, 2 MiB `.osu`, 2048-char URLs.
 
 ## Gameplay
 
@@ -69,7 +69,7 @@ HP is scaled by drain rate (0.8× when `hpDrainRate > 5`, else 1.2×; EZ ×0.5, 
 
 Mods include EZ NF HT DC HR SD PF DT NC FI HD Cover FL AT CN RD MR DA CL IN CS HO WU WD MU AS, plus `K1`–`K10` key conversion (`_converted_<N>k`). AT+CN is autoplay and is never recorded. Score multipliers: NF/EZ 0.5, HT/DC 0.3, CS/HO/NR/K 0.9, DA/WU/WD/AS 0.5, CN 0.0, rest 1.0.
 
-Replays are timestamped lane frames (schema v3, 1M local frame cap), exportable as a `rhythmmania-replay-export` envelope (64 MiB / 500 records per import, always local-only).
+Replays are timestamped lane frames (no local frame cap), exportable as schema v4 `rhythm-mania-replay` `.rmr` files (64 MiB / 500 records per import, always local-only; v3 and earlier files are rejected). Local replays must match a chart on the device by beatmap hash; online replays are verified against Catboy by beatmap ID and downloaded when missing. Detailed statistics appear only after a live run or after watching the replay in the current session.
 
 ## Audio startup
 
@@ -117,4 +117,4 @@ tests/          Node-only Vitest (77 files)
 
 ## License
 
-Licensed under the [PolyForm Perimeter License 1.0.1](LICENSE.md). Community beatmaps, audio, and video may be third-party content. Privacy: `privacy@rhythm-mania.com`. Copyright: `copyright@rhythm-mania.com`.
+Licensed under the [PolyForm Perimeter License 1.0.1](LICENSE.md). Community beatmaps, audio, and video may be third-party content. Privacy: `yumo@ymspace.dev`. Copyright: `yumo@ymspace.dev`.
