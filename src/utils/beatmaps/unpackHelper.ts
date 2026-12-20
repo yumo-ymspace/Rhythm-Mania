@@ -76,6 +76,8 @@ export interface UnpackOptions {
    * flag the bytes were still unpacked on every load.
    */
   skipVideo?: boolean;
+  /** Skip beatmap background extraction and release any retained background URL. */
+  skipBackground?: boolean;
 }
 
 // An empty hitsound dictionary can be the result of a completed extraction.
@@ -117,6 +119,7 @@ async function unpackBeatmapMedia(map: Beatmap, force: boolean, opts?: UnpackOpt
   const backgroundOnly = opts?.backgroundOnly === true;
   const previewOnly = opts?.previewOnly === true;
   const skipVideoExplicit = opts?.skipVideo === true;
+  const skipBackgroundExplicit = opts?.skipBackground === true;
   const skipVideoExtract = skipVideoExplicit || previewOnly;
   const mapWithPkg = map as SavedBeatmap;
   if (mapWithPkg.isServerMap && !mapWithPkg.isCached && !mapWithPkg.packageId && !mapWithPkg.parentPackageId) {
@@ -124,7 +127,7 @@ async function unpackBeatmapMedia(map: Beatmap, force: boolean, opts?: UnpackOpt
   }
 
   // Clear stale mutated blob URLs if they are not in the active media cache
-  const cached = storageManager.lruMediaCache.get(map.id);
+  let cached = storageManager.lruMediaCache.get(map.id);
   if (!cached) {
     for (const url of [map.audioUrl, map.videoUrl, map.bgUrl, ...Object.values(map.hitSoundUrls || {})]) {
       if (url?.startsWith('blob:')) AssetLifecycleManager.releaseSpecific(url);
@@ -137,7 +140,7 @@ async function unpackBeatmapMedia(map: Beatmap, force: boolean, opts?: UnpackOpt
     for (const [current, retained] of [
       [map.audioUrl, cached.audioUrl],
       [map.videoUrl, cached.videoUrl],
-      [map.bgUrl, cached.bgUrl],
+      [map.bgUrl, skipBackgroundExplicit ? '' : cached.bgUrl],
     ] as Array<[string | undefined, string]>) {
       if (current && current !== retained) AssetLifecycleManager.releaseSpecific(current);
     }
@@ -146,16 +149,32 @@ async function unpackBeatmapMedia(map: Beatmap, force: boolean, opts?: UnpackOpt
     }
     map.audioUrl = cached.audioUrl || map.audioUrl;
     map.videoUrl = cached.videoUrl || map.videoUrl;
-    map.bgUrl = cached.bgUrl || map.bgUrl;
+    map.bgUrl = skipBackgroundExplicit ? '' : (cached.bgUrl || map.bgUrl);
     map.hitSoundUrls = extractedHitsounds.has(cached.hitSoundUrls) ? cached.hitSoundUrls : undefined;
+    if (skipBackgroundExplicit && cached.bgUrl) {
+      storageManager.lruMediaCache.put(map.id, {
+        audioUrl: cached.audioUrl,
+        videoUrl: cached.videoUrl,
+        bgUrl: '',
+        hitSoundUrls: cached.hitSoundUrls,
+      });
+      cached = storageManager.lruMediaCache.get(map.id);
+    }
   }
 
   if (!mapWithPkg.packageId) {
+    if (skipBackgroundExplicit && map.bgUrl?.startsWith('blob:')) {
+      AssetLifecycleManager.releaseSpecific(map.bgUrl);
+      map.bgUrl = '';
+    }
     return;
   }
 
   const wantsVideo = shouldUnpackVideo(mapWithPkg.videoFilename, { skipVideo: skipVideoExtract });
-  if (backgroundOnly && cached?.bgUrl) {
+  if (skipBackgroundExplicit) {
+    map.bgUrl = '';
+  }
+  if (backgroundOnly && cached?.bgUrl && !skipBackgroundExplicit) {
     // Background already preloaded — keep any existing audio/video entries,
     // except in skipVideo mode where the map object must not retain video.
     map.audioUrl = cached.audioUrl || map.audioUrl;
@@ -167,28 +186,26 @@ async function unpackBeatmapMedia(map: Beatmap, force: boolean, opts?: UnpackOpt
     map.bgUrl = cached.bgUrl || map.bgUrl;
     return;
   }
-  if (previewOnly && !force && cached?.audioUrl && cached?.bgUrl) {
+  if (previewOnly && !force && cached?.audioUrl && (skipBackgroundExplicit || cached.bgUrl)) {
     map.audioUrl = cached.audioUrl || map.audioUrl;
-    if (skipVideoExplicit) {
-      if (cached.videoUrl) {
-        storageManager.lruMediaCache.put(map.id, {
-          audioUrl: cached.audioUrl,
-          videoUrl: '',
-          bgUrl: cached.bgUrl,
-          hitSoundUrls: cached.hitSoundUrls,
-        });
-      }
-      map.videoUrl = '';
+    if (skipVideoExplicit || skipBackgroundExplicit) {
+      storageManager.lruMediaCache.put(map.id, {
+        audioUrl: cached.audioUrl,
+        videoUrl: skipVideoExplicit ? '' : cached.videoUrl,
+        bgUrl: skipBackgroundExplicit ? '' : cached.bgUrl,
+        hitSoundUrls: cached.hitSoundUrls,
+      });
+      map.videoUrl = skipVideoExplicit ? '' : (cached.videoUrl || map.videoUrl);
     } else {
       map.videoUrl = cached.videoUrl || map.videoUrl;
     }
-    map.bgUrl = cached.bgUrl || map.bgUrl;
+    map.bgUrl = skipBackgroundExplicit ? '' : (cached.bgUrl || map.bgUrl);
     return;
   }
   const cacheComplete =
     !force &&
     !!cached?.audioUrl &&
-    !!cached?.bgUrl &&
+    (skipBackgroundExplicit || !!cached?.bgUrl) &&
     map.hitSoundUrls !== undefined &&
     (!wantsVideo || !!cached?.videoUrl);
 
@@ -200,7 +217,7 @@ async function unpackBeatmapMedia(map: Beatmap, force: boolean, opts?: UnpackOpt
       storageManager.lruMediaCache.put(map.id, {
         audioUrl: cached.audioUrl,
         videoUrl: '',
-        bgUrl: cached.bgUrl,
+        bgUrl: skipBackgroundExplicit ? '' : cached.bgUrl,
         hitSoundUrls: cached.hitSoundUrls,
       });
       map.videoUrl = '';
@@ -211,20 +228,20 @@ async function unpackBeatmapMedia(map: Beatmap, force: boolean, opts?: UnpackOpt
   // Cross-session fast path: previously extracted art lives in IndexedDB, so
   // backdrops/banners usually need no zip decompression at all.
   let persistedBgUrl = '';
-  if (!force && !cached?.bgUrl && mapWithPkg.packageId) {
+  if (!force && !skipBackgroundExplicit && !cached?.bgUrl && mapWithPkg.packageId) {
     persistedBgUrl = await loadPersistedBackgroundUrl(mapWithPkg);
   }
 
   let parsedAudioUrl = (!force && cached?.audioUrl) || '';
   let parsedVideoUrl = (!skipVideoExplicit && !force && cached?.videoUrl) || '';
-  let parsedBgUrl = (!force && (cached?.bgUrl || persistedBgUrl)) || '';
+  let parsedBgUrl = (!force && !skipBackgroundExplicit && (cached?.bgUrl || persistedBgUrl)) || '';
   const skipHitsounds = backgroundOnly || previewOnly;
   const retainedHitsounds = !force ? cached?.hitSoundUrls : undefined;
   const parsedHitSoundUrls = skipHitsounds ? retainedHitsounds ?? {} : { ...retainedHitsounds };
   const createdUrls: string[] = [];
   if (persistedBgUrl) createdUrls.push(persistedBgUrl);
 
-  if (backgroundOnly && parsedBgUrl) {
+  if (backgroundOnly && parsedBgUrl && !skipBackgroundExplicit) {
     // Art resolved without touching the zip: merge into the memory cache
     // (preserving any audio/video already there) and return. In skipVideo
     // mode the map object drops video, but the cache entry is left alone —
@@ -328,7 +345,8 @@ async function unpackBeatmapMedia(map: Beatmap, force: boolean, opts?: UnpackOpt
       }
     }
 
-  if (bgFilename && !parsedBgUrl) {
+    if (!skipBackgroundExplicit && bgFilename && !parsedBgUrl) {
+
     const file = resolver.findFile(bgFilename);
     if (file) {
       // Skip if the "background" is actually a video file — handled as video above
@@ -345,8 +363,9 @@ async function unpackBeatmapMedia(map: Beatmap, force: boolean, opts?: UnpackOpt
        if (file && !parsedHitSoundUrls[sampleName]) parsedHitSoundUrls[sampleName] = await register(file, file.name);
     }
   }
-  if (!parsedBgUrl) {
-    const fallbackObj =
+    if (!skipBackgroundExplicit && !parsedBgUrl) {
+      const fallbackObj =
+
       (await resolver.findLargestFileByExtensions(['.jpg', '.jpeg', '.png', '.bmp', '.webp'])) ||
       resolver.findFallbackByExtensions(['.jpg', '.jpeg', '.png', '.bmp', '.webp'])?.file;
     if (fallbackObj) {
@@ -362,9 +381,11 @@ async function unpackBeatmapMedia(map: Beatmap, force: boolean, opts?: UnpackOpt
     const livePreview = publishedPreview ? storageManager.lruMediaCache.get(map.id) : null;
     const audioUrl = publishedPreview ? livePreview?.audioUrl ?? '' : parsedAudioUrl;
     const videoUrl = publishedPreview && !skipVideoExplicit ? livePreview?.videoUrl ?? '' : parsedVideoUrl;
-    const bgUrl = publishedPreview && !createdUrls.includes(parsedBgUrl)
-      ? livePreview?.bgUrl ?? ''
-      : parsedBgUrl;
+    const bgUrl = skipBackgroundExplicit
+      ? ''
+      : publishedPreview && !createdUrls.includes(parsedBgUrl)
+        ? livePreview?.bgUrl ?? ''
+        : parsedBgUrl;
     const hitSoundUrls = publishedPreview ? livePreview?.hitSoundUrls ?? {} : parsedHitSoundUrls;
     storageManager.lruMediaCache.put(map.id, { audioUrl, videoUrl, bgUrl, hitSoundUrls });
 
@@ -376,7 +397,7 @@ async function unpackBeatmapMedia(map: Beatmap, force: boolean, opts?: UnpackOpt
     // put above already revoked any retained blob.
     map.videoUrl = '';
   }
-  if (bgUrl || publishedPreview) map.bgUrl = bgUrl;
+  if (bgUrl || publishedPreview || skipBackgroundExplicit) map.bgUrl = bgUrl;
     if (!skipHitsounds) {
       if (map.hitSoundUrls) {
         for (const url of Object.values(map.hitSoundUrls)) {

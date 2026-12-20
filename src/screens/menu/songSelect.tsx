@@ -821,12 +821,13 @@ export default function SongSelect({
   }, [selectedCustomMap, songGroups]);
 
   const groupBgUrl = React.useMemo(() => {
+    if (settings.songSelectBackgroundDisabled) return '';
     if (!selectedGroupForBg) return '';
     const found = selectedGroupForBg.maps.find(
       (m) => m.bgUrl && !m.bgUrl.startsWith('/backgrounds/'),
     );
     return found?.bgUrl || '';
-  }, [selectedGroupForBg]);
+  }, [selectedGroupForBg, settings.songSelectBackgroundDisabled]);
 
   // Displayed backdrop holds the last image until the next one is fully
   // preloaded — it never unmounts or flashes mid-switch. Empty means the
@@ -839,6 +840,14 @@ export default function SongSelect({
   const pendingBgRef = useRef('');
 
   useEffect(() => {
+    if (settings.songSelectBackgroundDisabled) {
+      pendingBgRef.current = '';
+      if (displayedBgUrlRef.current !== '') {
+        displayedBgUrlRef.current = '';
+        setDisplayedBgUrl('');
+      }
+      return;
+    }
     if (groupBgUrl) {
       if (groupBgUrl === displayedBgUrlRef.current || groupBgUrl === pendingBgRef.current) return;
       const next = groupBgUrl;
@@ -906,7 +915,7 @@ export default function SongSelect({
       const rep = group?.maps?.[0] as Beatmap | undefined;
       if (rep?.id) neighbours.push(rep);
     }
-    if (neighbours.length > 0) preloadBeatmapBackgrounds(neighbours);
+    if (!settings.songSelectBackgroundDisabled && neighbours.length > 0) preloadBeatmapBackgrounds(neighbours);
     // Remote catalog covers need no unzip — warm the browser image cache.
     for (let offset = -3; offset <= 3; offset += 1) {
       if (offset === 0) continue;
@@ -922,7 +931,7 @@ export default function SongSelect({
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [songGroups, activeSongKey]);
+  }, [songGroups, activeSongKey, settings.songSelectBackgroundDisabled]);
 
   const selectedGroup = React.useMemo(() => {
     if (!selectedCustomMap) return null;
@@ -982,11 +991,21 @@ export default function SongSelect({
     if (hoverWarmTimerRef.current) clearTimeout(hoverWarmTimerRef.current);
   }, []);
 
-  const applyCachedMediaToMap = (map: Beatmap, skipVideo: boolean) => {
+  const applyCachedMediaToMap = (map: Beatmap, skipVideo: boolean, skipBackground: boolean) => {
     const cached = storageManager.lruMediaCache.get(map.id);
     if (cached) {
       if (cached.audioUrl) map.audioUrl = cached.audioUrl;
-      if (cached.bgUrl) map.bgUrl = cached.bgUrl;
+      if (!skipBackground && cached.bgUrl) map.bgUrl = cached.bgUrl;
+      if (skipBackground) {
+        if (map.bgUrl?.startsWith('blob:')) AssetLifecycleManager.releaseSpecific(map.bgUrl);
+        storageManager.lruMediaCache.put(map.id, {
+          audioUrl: cached.audioUrl,
+          videoUrl: cached.videoUrl,
+          bgUrl: '',
+          hitSoundUrls: cached.hitSoundUrls,
+        });
+        map.bgUrl = '';
+      }
       if (skipVideo) {
         if (map.videoUrl && map.videoUrl !== cached.videoUrl && map.videoUrl.startsWith('blob:')) {
           AssetLifecycleManager.releaseSpecific(map.videoUrl);
@@ -996,19 +1015,23 @@ export default function SongSelect({
     } else if (skipVideo && map.videoUrl?.startsWith('blob:')) {
       AssetLifecycleManager.releaseSpecific(map.videoUrl);
       map.videoUrl = '';
+    } else if (skipBackground && map.bgUrl?.startsWith('blob:')) {
+      AssetLifecycleManager.releaseSpecific(map.bgUrl);
+      map.bgUrl = '';
     }
-    return cached;
+    return storageManager.lruMediaCache.get(map.id) || cached;
   };
 
   const handleSelectCustomMap = useCallback(async (map: SongSelectMap, forceUnpack = false, immediate = false) => {
     const skipVideo = settings.backgroundVideoDisabled === true;
+    const skipBackground = settings.songSelectBackgroundDisabled === true && !forceUnpack;
     if (isStartingPlayRef.current && !forceUnpack) return;
     if (hoverWarmTimerRef.current) clearTimeout(hoverWarmTimerRef.current);
     hoverWarmTimerRef.current = null;
     if (previewUnpackTimerRef.current) clearTimeout(previewUnpackTimerRef.current);
     previewUnpackTimerRef.current = null;
 
-    const cached = applyCachedMediaToMap(map, skipVideo);
+    const cached = applyCachedMediaToMap(map, skipVideo, skipBackground);
     const sameMap = map.id === selectedCustomMapIdRef.current;
     const songKey = getMapSongKey(map);
     const sameSong = songKey === previewSongKeyRef.current;
@@ -1038,6 +1061,7 @@ export default function SongSelect({
         await unpackBeatmap(map, forceUnpack, {
           previewOnly: !forceUnpack,
           skipVideo,
+          skipBackground,
           onPreviewAudioReady: notifySelection,
         });
         notifySelection();
@@ -1055,7 +1079,7 @@ export default function SongSelect({
       previewUnpackTimerRef.current = null;
       void loadMedia();
     }, 120);
-  }, [settings.backgroundVideoDisabled, persistLastDifficultyForMap]);
+  }, [settings.backgroundVideoDisabled, settings.songSelectBackgroundDisabled, persistLastDifficultyForMap]);
 
   // Refs keep carousel callbacks stable so memoized cards don't re-render
   // on every selection — only the groups whose active/expanded state
@@ -1765,6 +1789,7 @@ export default function SongSelect({
           {/* CAROUSEL SETS AND DIFFICULTY PILLS (TASK-V-021) */}
           <SongSelectCarousel
             songGroups={songGroups}
+            disableBackgroundPictures={settings.songSelectBackgroundDisabled === true}
             selectedGroupKey={selectedGroup?.songKey}
             expandedSongKey={expandedSongKey}
             selectedMapId={selectedCustomMapId}

@@ -366,6 +366,9 @@ export function sanitizeSettings(parsed: unknown, defaultSettings: GameSettings)
     backgroundVideoOpacity: 1.0,
     gameplayBackgroundDim: clamp(readSetting('gameplayBackgroundDim', 'backgroundDim'), 0, 1, defaultSettings.gameplayBackgroundDim),
     songSelectBackgroundDim: clamp(settings.songSelectBackgroundDim, 0, 1, defaultSettings.songSelectBackgroundDim ?? 0),
+    songSelectBackgroundDisabled: settings.songSelectBackgroundDisabled !== undefined
+      ? Boolean(settings.songSelectBackgroundDisabled)
+      : (defaultSettings.songSelectBackgroundDisabled ?? false),
     backgroundVideoDisabled: Boolean(readSetting('backgroundVideoDisabled', 'disableVideo')),
     backgroundVideoOffsetMs: clamp(readSetting('backgroundVideoOffsetMs', 'videoOffset'), -10000, 10000, defaultSettings.backgroundVideoOffsetMs || 0),
     renderPixelRatio: sanitizeRenderPixelRatioSetting(settings, defaultSettings),

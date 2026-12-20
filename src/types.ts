@@ -323,6 +323,7 @@ export interface GameSettings {
   backgroundVideoOpacity: number; // background video opacity (0 to 1)
   gameplayBackgroundDim: number; // gameplay background dim / solid-black lane background shielding opacity (0 to 1)
   songSelectBackgroundDim?: number | undefined; // song select cover artwork dim overlay opacity (0 to 1)
+  songSelectBackgroundDisabled?: boolean | undefined; // whether the Song Select backdrop picture is completely disabled
   backgroundVideoDisabled?: boolean | undefined; // whether background video playback is completely disabled
   backgroundVideoOffsetMs?: number | undefined; // manual user adjuster for video playback delay (milliseconds)
   renderPixelRatio?: RenderPixelRatio | undefined; // user-selectable canvas pixel ratio

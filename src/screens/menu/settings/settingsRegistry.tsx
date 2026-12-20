@@ -148,6 +148,13 @@ export const ROWS: RowDef[] = [
     keywords: ['song', 'select', 'background', 'cover', 'artwork', 'picture', 'dim', 'darken', 'brightness', 'opacity'],
   },
   {
+    id: 'songSelectBackgroundDisabled', section: 'visual', label: 'Disable Song Select background picture',
+    description: 'Do not extract or decode the selected beatmap background picture on Song Select.',
+    control: { kind: 'toggle' },
+    defaultValue: DEFAULT_SETTINGS.songSelectBackgroundDisabled,
+    keywords: ['song', 'select', 'background', 'picture', 'artwork', 'disable', 'performance', 'memory'],
+  },
+  {
     id: 'backgroundVideoDisabled', section: 'visual', label: 'Disable background video',
     description: 'Enable or disable the beatmap background video entirely.',
     control: { kind: 'toggle' },

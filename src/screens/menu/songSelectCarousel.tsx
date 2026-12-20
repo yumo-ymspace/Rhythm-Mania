@@ -44,6 +44,7 @@ export interface CarouselCenterSignal {
 
 export interface SongSelectCarouselProps {
   songGroups: CarouselSongGroup[];
+  disableBackgroundPictures?: boolean;
   selectedGroupKey?: string | undefined;
   expandedSongKey?: string;
   selectedMapId?: string | undefined;
@@ -114,11 +115,11 @@ function getPersistedBannerUrl(packageId: string, bgFilename: string): Promise<s
  * IndexedDB backgrounds store (written at download time), so the fallback
  * shows quickly without re-decompressing the .osz.
  */
-const SongBannerArt = memo(function SongBannerArt({ group }: { group: CarouselSongGroup }) {
+const SongBannerArt = memo(function SongBannerArt({ group, disableLocalBackground }: { group: CarouselSongGroup; disableLocalBackground: boolean }) {
   const coverUrl = typeof group.coverUrl === 'string' && group.coverUrl.length > 0 ? group.coverUrl : undefined;
   const [coverFailed, setCoverFailed] = useState(false);
   const [localBg, setLocalBg] = useState<string>(() => (
-    isUsableMemoryBg(group.bgUrl) ? (group.bgUrl as string) : ''
+    !disableLocalBackground && isUsableMemoryBg(group.bgUrl) ? (group.bgUrl as string) : ''
   ));
 
   useEffect(() => {
@@ -127,15 +128,19 @@ const SongBannerArt = memo(function SongBannerArt({ group }: { group: CarouselSo
 
   // A later unpack/preload can fill group.bgUrl after first paint.
   useEffect(() => {
+    if (disableLocalBackground) {
+      setLocalBg('');
+      return;
+    }
     if (isUsableMemoryBg(group.bgUrl) && group.bgUrl !== localBg) {
       setLocalBg(group.bgUrl as string);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [group.bgUrl]);
+  }, [group.bgUrl, disableLocalBackground]);
 
   // Fast IndexedDB fallback: no zip decompression, just the persisted bytes.
   useEffect(() => {
-    if (localBg || typeof window === 'undefined') return;
+    if (disableLocalBackground || localBg || typeof window === 'undefined') return;
     let cancelled = false;
     void (async () => {
       const candidates = group.maps.slice(0, 3);
@@ -171,7 +176,7 @@ const SongBannerArt = memo(function SongBannerArt({ group }: { group: CarouselSo
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [group.songKey, localBg]);
+  }, [group.songKey, localBg, disableLocalBackground]);
 
   if (coverUrl && !coverFailed) {
     return (
@@ -397,6 +402,8 @@ interface CarouselGroupCardProps {
   isActive: boolean;
   isExpanded: boolean;
   isFavorite: boolean;
+  disableBackgroundPictures: boolean;
+  disableLocalBackground: boolean;
   selectedMapId?: string | undefined;
   fallbackIndentPx: number | string;
   fallbackExtendRightPx: number;
@@ -425,6 +432,7 @@ const CarouselGroupCard = memo(function CarouselGroupCard({
   isActive,
   isExpanded,
   isFavorite,
+  disableLocalBackground,
   selectedMapId,
   fallbackIndentPx,
   fallbackExtendRightPx,
@@ -509,7 +517,7 @@ const CarouselGroupCard = memo(function CarouselGroupCard({
           className={`lazer-carousel-card ${isActive ? 'is-active' : ''}`}
         >
           <div className="lazer-carousel-card-art absolute inset-0 pointer-events-none" aria-hidden="true">
-            <SongBannerArt group={group} />
+            <SongBannerArt group={group} disableLocalBackground={disableLocalBackground} />
           </div>
           {/* Scrim over the banner art only — lifts on hover/selection so cover art brightens below the text. */}
           <div className="lazer-carousel-card-scrim absolute inset-0 pointer-events-none" aria-hidden="true" />
@@ -650,6 +658,7 @@ const CarouselGroupCard = memo(function CarouselGroupCard({
 
 export function SongSelectCarousel({
   songGroups,
+  disableBackgroundPictures = false,
   selectedGroupKey,
   expandedSongKey,
   selectedMapId,
@@ -681,11 +690,13 @@ export function SongSelectCarousel({
   // Difficulty rows follow the same distance-based taper as their song
   // banner, with a smaller base inset so their longer resting width remains
   // visible. A visual reveal on the banner runs alongside the scroll glide.
-  const MAX_INDENT_PX = 32;
-  // The centre inset is 30px smaller than the edge inset, making the
-  // centre-approach expansion 1.5x the previous 20px effect.
+  // Unselected banners taper around the screen-space midpoint between the
+  // viewport top and the Song Select footer. The 50px edge variance keeps
+  // centre banners closer in length while still widening toward both edges.
+  const BANNER_MAX_INDENT_PX = 52;
+  const BANNER_TAPER_EXPONENT = 1.7;
+  const DIFF_MAX_INDENT_PX = 32;
   const CENTER_INDENT_PX = 2;
-  const RANGE_PX = 300;
   const BANNER_LEFT_FRACTION = 0.165;
   // Difficulty rows keep the same distance-based taper as song banners, but
   // use a smaller base inset so their inner padding still leaves them longer
@@ -811,9 +822,16 @@ export function SongSelectCarousel({
     if (!container) return;
     const selectedKey = selectedKeyRef.current;
     const { scrollTop, clientHeight, clientWidth, scrollHeight } = container;
-    const usableTop = topSpacerRef.current;
-    const usableBottom = clientHeight;
-    const viewCenter = scrollTop + (usableTop + usableBottom) / 2;
+    const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : clientHeight;
+    const containerTop = container.getBoundingClientRect().top;
+    // The longest unselected banner is centred on the actual viewport midpoint,
+    // not the footer midpoint. Convert that screen-space point into carousel
+    // scroll coordinates before comparing it with each banner centre.
+    const screenCenter = viewportHeight / 2;
+    const viewCenter = scrollTop + screenCenter - containerTop;
+    // Use the same viewport half-height as the taper range so the variance is
+    // symmetric from the actual screen centre to the top and bottom edges.
+    const taperRangePx = Math.max(1, screenCenter);
     const baseShrinkPx = clientWidth * BANNER_LEFT_FRACTION;
     const diffBaseShrinkPx = clientWidth * DIFF_LEFT_FRACTION;
     const selectedShrinkPx = clientWidth * SELECTED_BANNER_LEFT_FRACTION;
@@ -829,8 +847,8 @@ export function SongSelectCarousel({
 
       const center = centersCache.current.get(g.songKey);
       if (center === undefined) continue;
-      const t = Math.min(1, Math.abs(center - viewCenter) / RANGE_PX);
-      const indent = CENTER_INDENT_PX + (MAX_INDENT_PX - CENTER_INDENT_PX) * Math.pow(t, 0.85);
+      const t = Math.min(1, Math.abs(center - viewCenter) / taperRangePx);
+      const indent = CENTER_INDENT_PX + (BANNER_MAX_INDENT_PX - CENTER_INDENT_PX) * Math.pow(t, BANNER_TAPER_EXPONENT);
       const targetLeft = g.songKey === selectedKey ? selectedShrinkPx : baseShrinkPx + indent;
       const transition = bannerAnimations.current.get(g.songKey);
       let left = targetLeft;
@@ -856,8 +874,8 @@ export function SongSelectCarousel({
         const rows = diffs.querySelectorAll<HTMLElement>('.lazer-carousel-diff-row');
         rows.forEach((row) => {
           const rowCenter = el.offsetTop + getOffsetTopWithin(row, el) + row.offsetHeight / 2;
-          const rowT = Math.min(1, Math.abs(rowCenter - viewCenter) / RANGE_PX);
-          const rowIndent = CENTER_INDENT_PX + (MAX_INDENT_PX - CENTER_INDENT_PX) * Math.pow(rowT, 0.85);
+          const rowT = Math.min(1, Math.abs(rowCenter - viewCenter) / taperRangePx);
+          const rowIndent = CENTER_INDENT_PX + (DIFF_MAX_INDENT_PX - CENTER_INDENT_PX) * Math.pow(rowT, 0.85);
           const rowLeft = g.songKey === selectedKey && row.classList.contains('is-selected')
             ? clientWidth * SELECTED_DIFF_LEFT_FRACTION
             : diffBaseShrinkPx + rowIndent;
@@ -1163,6 +1181,8 @@ export function SongSelectCarousel({
             isActive={isGroupActive}
             isExpanded={isExpanded}
             isFavorite={favoriteSet.has(group.songKey)}
+            disableBackgroundPictures={disableBackgroundPictures}
+            disableLocalBackground={disableBackgroundPictures}
             selectedMapId={isExpanded ? selectedMapId : undefined}
             fallbackIndentPx={fallbackIndentPx}
             fallbackExtendRightPx={fallbackExtendRightPx}

@@ -2,5 +2,5 @@
   "name": "Rhythm Mania",
   "description": "A high performance mania style VSRG supporting 1K-10K gameplay, with access to the Osu!mania beatmap catalogue.",
   "requestFramePermissions": [],
-  "version": "v1.1.2"
+  "version": "v1.1.3"
 }

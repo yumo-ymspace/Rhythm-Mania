@@ -47,6 +47,7 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = Object.freeze({
   backgroundVideoOpacity: 1.0,
   gameplayBackgroundDim: 0.60,
   songSelectBackgroundDim: 0,
+  songSelectBackgroundDisabled: false,
   backgroundVideoDisabled: false,
   backgroundVideoOffsetMs: 0,
   renderPixelRatio: 1.5,
