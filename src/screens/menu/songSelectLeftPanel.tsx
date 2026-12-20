@@ -1,20 +1,20 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
- * You may modify and use this file for non-competing purposes, provided
+ * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import React, { useMemo, useState } from 'react';
 import { Heart, Play, Clock, Activity, Info, ChevronDown } from 'lucide-react';
 import { type Beatmap, type GameSettings, type PlayHistoryRecord } from '../../types';
 import { calculateDominantBpm } from '../../utils/beatmaps/beatmapParser';
-import { resolveMapsRankStatus } from './songSelectCarousel';
+import { getRankStatusBadge, resolveMapsRankStatus } from './songSelectCarousel';
 
 export type RankingSortKey = 'score' | 'accuracy' | 'combo' | 'recent';
 
@@ -87,7 +87,6 @@ export interface SongSelectLeftPanelProps {
   getGradeBadgeClass: (grade: string) => string;
   onOpenOnlineCatalog?: (() => void) | undefined;
   onImportClick?: (() => void) | undefined;
-  importStatus?: { type: 'ok' | 'err'; msg: string } | null;
 }
 
 /**
@@ -142,7 +141,6 @@ export const SongSelectLeftPanel: React.FC<SongSelectLeftPanelProps> = ({
   onWatchReplay,
   settings,
   getDifficultyColor,
-  importStatus,
 }) => {
   // Ranking toolbar state (local scope only — no online scores).
   const [rankingSort, setRankingSort] = useState<RankingSortKey>('score');
@@ -424,13 +422,6 @@ export const SongSelectLeftPanel: React.FC<SongSelectLeftPanelProps> = ({
           )}
         </div>
 
-        {importStatus && (
-          <div className={`p-2.5 rounded-xs text-xs font-mono border mt-2 flex-shrink-0 ${
-            importStatus.type === 'ok' ? 'bg-emerald-950/40 text-emerald-400 border-emerald-800/40' : 'bg-rose-950/40 text-rose-400 border-rose-800/40'
-          }`}>
-            {importStatus.msg}
-          </div>
-        )}
       </div>
     );
   }
@@ -439,13 +430,8 @@ export const SongSelectLeftPanel: React.FC<SongSelectLeftPanelProps> = ({
   // The selected chart is checked first, then the song's other listed
   // diffs — legacy downloads imported without one (and local .osz
   // imports) show LOCAL rather than a false RANKED.
-  const resolvedStatus = resolveMapsRankStatus([selectedMap, ...(groupMaps ?? [])]);
-  const statusLabel = resolvedStatus === 'loved' ? 'LOVED' : resolvedStatus === 'graveyard' ? 'GRAVEYARD' : resolvedStatus === 'ranked' ? 'RANKED' : 'LOCAL';
-  const statusPillClass = statusLabel === 'RANKED'
-    ? 'lazer-status-pill is-ranked'
-    : statusLabel === 'LOVED'
-      ? 'lazer-status-pill is-loved'
-      : 'lazer-status-pill is-graveyard';
+  const statusBadge = getRankStatusBadge(resolveMapsRankStatus([selectedMap, ...(groupMaps ?? [])]));
+  const statusPillClass = statusBadge.className;
 
   // Stats calculation
   const noteCount = selectedMap.notes?.length ?? 0;
@@ -463,7 +449,7 @@ export const SongSelectLeftPanel: React.FC<SongSelectLeftPanelProps> = ({
       <div className="lazer-song-wedge flex-shrink-0">
         <div className="flex items-center gap-2">
           <span className={statusPillClass}>
-            {statusLabel}
+            {statusBadge.label}
           </span>
         </div>
 
@@ -815,13 +801,6 @@ export const SongSelectLeftPanel: React.FC<SongSelectLeftPanelProps> = ({
         )}
       </div>
 
-      {importStatus && (
-        <div className={`p-2.5 rounded-xs text-xs font-mono border mt-2 flex-shrink-0 ${
-          importStatus.type === 'ok' ? 'bg-emerald-950/40 text-emerald-400 border-emerald-800/40' : 'bg-rose-950/40 text-rose-400 border-rose-800/40'
-        }`}>
-          {importStatus.msg}
-        </div>
-      )}
     </div>
   );
 };

@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
  * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import JSZip from 'jszip';
@@ -41,6 +41,9 @@ export const MAX_ZIP_ENTRIES = 500; // 500 files max per zip/osz
 export const MAX_SINGLE_ENTRY_SIZE_BYTES = 80 * 1024 * 1024; // 80 MB max size for any single uncompressed entry
 export const MAX_BEATMAP_NOTES = 50000; // 50k notes max to prevent infinite loops / memory exhaustion
 export const MAX_BEATMAP_TIMING_POINTS = 5000; // 5k timing points max
+// osu! inherited timing points may use very large positive beat lengths for
+// near-zero slider velocity (for example, 6,000,000 in valid mania charts).
+export const MAX_BEAT_LENGTH = 60_000_000;
 export const MAX_OSU_TEXT_BYTES = 2 * 1024 * 1024; // 2 MB max size for the .osu text content
 export const MAX_MEDIA_URL_LENGTH = 2048;
 
@@ -370,8 +373,7 @@ export function sanitizeSettings(parsed: unknown, defaultSettings: GameSettings)
       const rawSkinId = typeof settings.skinId === 'string' ? settings.skinId : '';
       const oskMatch = rawSkinId.match(/^osk:([a-zA-Z0-9_-]{1,280})$/);
       if (oskMatch) return 'osk:' + oskMatch[1];
-      const cleaned = sanitizeString(settings.skinId, defaultSettings.skinId || 'argon');
-      return cleaned === 'rhythmmania-3d' ? (defaultSettings.skinId || 'argon') : cleaned;
+      return sanitizeString(settings.skinId, defaultSettings.skinId || 'argon');
     })(),
     customSkinColors: customSkinColors,
     customSkinName: settings.customSkinName ? sanitizeString(settings.customSkinName, 'custom', 30) : undefined,
@@ -629,7 +631,9 @@ export function sanitizeHistoryRecord(rawRecord: unknown, defaultSettings: GameS
     beatmapStatus: normalizeBeatmapStatus((record as UnknownRecord).beatmapStatus) ?? undefined,
     beatmapID: typeof (record as UnknownRecord).beatmapID === 'number' && Number.isInteger((record as UnknownRecord).beatmapID as number) ? ((record as UnknownRecord).beatmapID as number) : undefined,
     beatmapsetID: typeof (record as UnknownRecord).beatmapsetID === 'number' && Number.isInteger((record as UnknownRecord).beatmapsetID as number) ? ((record as UnknownRecord).beatmapsetID as number) : undefined,
-    rhythmmaniaID: typeof (record as UnknownRecord).rhythmmaniaID === 'string' ? sanitizeString(String((record as UnknownRecord).rhythmmaniaID), 256) || undefined : undefined,
+    rhythmManiaID: typeof (record as UnknownRecord).rhythmManiaID === 'string'
+      ? sanitizeString(String((record as UnknownRecord).rhythmManiaID), 256) || undefined
+      : undefined,
     replaySource: isReplaySource(record.replaySource) ? record.replaySource : undefined,
     catalogSetId: typeof record.catalogSetId === 'string'
       ? sanitizeString(record.catalogSetId, 128) || undefined

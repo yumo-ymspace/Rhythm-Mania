@@ -1,23 +1,22 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
- * You may modify and use this file for non-competing purposes, provided
+ * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 /**
  * Public mirror access: no osu! account or OAuth token required.
- * Search is served by GET /api/catalog/search (catboy.best primary,
- * Nekoha fallback, server-side). Downloads fetch the .osz directly from
- * catboy.best with a Nekoha fallback.
+ * Searches and downloads run directly in the browser, with Catboy primary
+ * and Nekoha fallback.
  */
 
-import { CATBOY_DOWNLOAD_ENDPOINT, NEKOHA_DOWNLOAD_ENDPOINT } from '../../../api/_lib/mirrorCatalog';
+import { CATBOY_DOWNLOAD_ENDPOINT, NEKOHA_DOWNLOAD_ENDPOINT, searchMirrorCatalog } from './mirrorCatalog';
 import { readBoundedResponse } from '../api/boundedResponse';
 
 type MirrorRequestKind = 'api' | 'download';
@@ -91,35 +90,20 @@ export async function downloadBeatmapsetArchive(
   return readBoundedResponse(nekohaResponse, maxBytes, onProgress);
 }
 
-/** Minimal shape of one catalog search result used for set-id matching. */
-interface CatalogSearchItem {
-  title?: string;
-  artist?: string;
-  sourceSetId?: number | string | undefined;
-  id?: string | undefined;
-}
-
 export async function searchOsuBeatmapSetId(title: string, artist: string): Promise<number | null> {
   try {
     const cleanTerm = `${title} ${artist}`.trim();
     if (!cleanTerm) return null;
     await waitForOsuSlot('api');
-    const res = await fetch(`/api/catalog/search?q=${encodeURIComponent(cleanTerm)}&s=any`, {
-      headers: { Accept: 'application/json' },
-    });
-    if (!res.ok) return null;
-    const json = (await res.json().catch(() => null)) as { data?: CatalogSearchItem[] } | null;
-    if (!json || !Array.isArray(json.data) || json.data.length === 0) return null;
+    const rows = await searchMirrorCatalog(cleanTerm, 'any');
     const lowerTitle = title.toLowerCase().trim();
     const lowerArtist = artist.toLowerCase().trim();
-    const exactMatch = json.data.find((item: CatalogSearchItem) =>
-      item.title?.toLowerCase().trim() === lowerTitle ||
-      (item.title?.toLowerCase().includes(lowerTitle) && item.artist?.toLowerCase().includes(lowerArtist))
+    const exactMatch = rows.find((item) =>
+      item.title.toLowerCase().trim() === lowerTitle ||
+      (item.title.toLowerCase().includes(lowerTitle) && item.artist.toLowerCase().includes(lowerArtist)),
     );
-    const matched = exactMatch || json.data[0];
-    if (!matched) return null;
-    const setId = Number(matched.sourceSetId || String(matched.id || '').replace(/^osuapi_/, ''));
-    return Number.isInteger(setId) && setId > 0 ? setId : null;
+    const matched = exactMatch || rows[0];
+    return matched?.sourceSetId ?? null;
   } catch (err) {
     console.warn('Failed to search mirror catalog for replay beatmapset:', err);
     return null;

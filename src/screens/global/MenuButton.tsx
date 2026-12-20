@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
- * You may modify and use this file for non-competing purposes, provided
+ * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import React, { type CSSProperties, type ReactNode } from 'react';
@@ -22,6 +22,7 @@ export type MenuButtonProps = {
   color: string;
   onClick?: (() => void) | undefined;
   baseWidth?: number;
+  disabled?: boolean;
   hoverScale?: number;
   buttonState?: MenuButtonState;
   className?: string;
@@ -35,6 +36,7 @@ export const MenuButton: React.FC<MenuButtonProps> = ({
   color,
   onClick,
   baseWidth = LAZER_MENU_BUTTON_WIDTH_PX,
+  disabled = false,
   className = '',
   style,
 }) => {
@@ -42,15 +44,17 @@ export const MenuButton: React.FC<MenuButtonProps> = ({
     <button
       id={id}
       type="button"
-      className={`lazer-menu-button ${className}`.trim()}
+      className={`lazer-menu-button ${disabled ? 'is-disabled' : ''} ${className}`.trim()}
       style={{
         ...style,
         width: `${baseWidth}px`,
         backgroundColor: color,
       }}
       onClick={onClick}
+      disabled={disabled}
       data-menu-button={label.toLowerCase()}
       aria-label={label}
+      aria-disabled={disabled}
     >
       <div className="lazer-menu-button-inner lazer-unshear">
         <div className="lazer-menu-button-icon">{icon}</div>

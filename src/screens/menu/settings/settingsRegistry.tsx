@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
  * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import type { ReactNode } from 'react';
@@ -82,6 +82,9 @@ export interface RowApi {
   resetRow: (id: string) => void;
   isChanged: boolean;
   openWizard: () => void;
+  onNotification?: ((title: string, detail: string) => string | void) | undefined;
+  onUpdateNotification?: ((id: string, title: string, detail: string) => void) | undefined;
+  onErrorNotification?: ((detail: string) => void) | undefined;
 }
 
 export interface RowDef {
@@ -304,7 +307,18 @@ export const ROWS: RowDef[] = [
   {
     id: 'skinId', section: 'skins', label: 'Skin',
     description: 'Argon default, the shader-drawn Triangles skin, a legacy RhythmPlus bar skin, or an imported osu! .osk skin (gameplay sprites only). Argon enforces canonical column colours per key count.',
-    control: { kind: 'custom', render: (api) => <SkinPicker settings={api.settings} update={api.update} /> },
+    control: {
+      kind: 'custom',
+      render: (api) => (
+        <SkinPicker
+          settings={api.settings}
+          update={api.update}
+          onNotification={api.onNotification}
+          onUpdateNotification={api.onUpdateNotification}
+          onErrorNotification={api.onErrorNotification}
+        />
+      ),
+    },
     defaultValue: DEFAULT_SETTINGS.skinId,
     keywords: ['skin', 'theme', 'argon', 'triangles', 'triangle', 'rhythmplus', 'legacy', 'classic', 'dynamic', 'appearance', 'osk', 'osu', 'import'],
   },

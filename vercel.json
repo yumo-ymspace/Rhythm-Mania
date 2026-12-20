@@ -3,10 +3,6 @@
   "framework": "vite",
   "rewrites": [
     {
-      "source": "/api/catalog/:path*",
-      "destination": "/api/catalog-router?_route=:path*"
-    },
-    {
       "source": "/((?!api/|_vercel/|sitemap\\.xml|robots\\.txt|manifest\\.webmanifest|sw\\.js|icons/|backgrounds/|avatars/|skin/|sounds/|fonts/).*)",
       "destination": "/index.html"
     }

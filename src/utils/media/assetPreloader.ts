@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
- * You may modify and use this file for non-competing purposes, provided
+ * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 /**
@@ -21,7 +21,6 @@
  */
 
 const BOOT_SOUNDS: readonly string[] = [
-  '/sounds/triangles.mp3',
   '/sounds/click.mp3',
   '/sounds/d1.mp3',
   '/sounds/d2.mp3',

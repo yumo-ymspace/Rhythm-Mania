@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
- * You may modify and use this file for non-competing purposes, provided
+ * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 /**
@@ -15,15 +15,12 @@
  *
  * - When beatmapset 2153231 is installed, the start-button song is that set's
  *   audio file.
- * - Otherwise the menu loops the bundled `triangles.mp3` fallback track.
  *
  * Low-latency path (same approach as the d1/d2/d3 menu clicks in
  * `menuSounds.ts`): every track is fetched + decoded to an AudioBuffer ahead
  * of time, then started with a synchronous `source.start(0)` inside the real
  * user gesture. That skips the HTMLAudio load pipeline (fetch headers ->
- * demux -> first-frame decode -> `canplay` -> play) which is where the old
- * `triangles.mp3` startup delay came from — especially visible on the 3 MB
- * fallback file versus the ~50 KB d1/d2/d3 clicks.
+ * demux -> first-frame decode -> `canplay` -> play).
  *
  * The Web Audio context is created with `latencyHint: 'interactive'` and
  * resumed on the earliest gesture, so by the time the boot start button fires
@@ -32,8 +29,6 @@
  * HTMLAudio loop and warm the buffer in the background for next time.
  */
 
-/** Bundled fallback menu track served from `public/sounds/`. */
-export const MENU_FALLBACK_TRACK = '/sounds/triangles.mp3';
 
 /**
  * Legacy uniform random pool picker, retained for compatibility.
@@ -148,7 +143,7 @@ async function warmOne(src: string): Promise<void> {
       // the menu ever needs; evict the oldest entry beyond that.
       if (buffers.size > 3) {
         const oldest = buffers.keys().next().value as string | undefined;
-        if (oldest && oldest !== src && oldest !== MENU_FALLBACK_TRACK) {
+        if (oldest && oldest !== src) {
           buffers.delete(oldest);
           resumeOffsets.delete(oldest);
         }
@@ -246,21 +241,20 @@ export function waitForMenuMusicCanPlay(src: string): Promise<boolean> {
   }
 }
 
-/**
- * Fetch + decode the bundled fallback track immediately.
- * Safe to call multiple times; subsequent calls are no-ops.
- * Call this as early as possible (main.tsx) so the boot start button is instant.
- */
+  /**
+   * Create the menu music context as early as possible. Individual beatmap
+   * tracks are warmed by the boot gate after their blob URLs are available.
+   */
 export function preloadMenuMusic(): void {
   try {
     if (preloaded || typeof window === 'undefined') return;
     preloaded = true;
-    if (!ensureContext()) return; // No Web Audio: play() uses the HTMLAudio fallback.
-    void warmOne(MENU_FALLBACK_TRACK);
+    ensureContext();
   } catch {
     /* never break startup because of music */
   }
 }
+
 
 class MenuMusicPlayer {
   private audio: HTMLAudioElement | null = null;

@@ -1,18 +1,18 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
  * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import { type Beatmap, type HitObject, type HitSample, type NoteType, type TimingControlPoint } from '../../types';
 import { calculateMostCommonBeatLength } from '../../gameplay/mania/playfield/frame/scrollVelocity';
-import { MAX_BEATMAP_NOTES, MAX_BEATMAP_TIMING_POINTS, MAX_OSU_TEXT_BYTES } from '../ui-support/securityLimits';
+import { MAX_BEAT_LENGTH, MAX_BEATMAP_NOTES, MAX_BEATMAP_TIMING_POINTS, MAX_OSU_TEXT_BYTES } from '../ui-support/securityLimits';
 import { parseHoldTailTime } from '../gameplay/holdTiming';
 import { isSupportedKeyCount, MAX_KEY_COUNT, MIN_KEY_COUNT } from '../gameplay/keyCounts';
 
@@ -128,7 +128,8 @@ export function parseBeatmap(content: string, customId: string): Beatmap {
   let inEvents = false;
   const breaks: Array<{ startTime: number; endTime: number }> = [];
 
-  for (const rawLine of lines) {
+  for (const [lineIndex, rawLine] of lines.entries()) {
+    const lineNumber = lineIndex + 1;
     const line = rawLine.trim();
     if (!line || line.startsWith('//')) continue;
 
@@ -206,7 +207,7 @@ export function parseBeatmap(content: string, customId: string): Beatmap {
             case 'mode':
               {
                 const pm = Number(value);
-                if (pm !== 3) throw new Error('Unsupported beatmap mode. RhythmMania accepts osu!mania maps only.');
+                if (pm !== 3) throw new Error('Unsupported beatmap mode. Rhythm Mania accepts osu!mania maps only.');
               }
              break;
            case 'slidermultiplier': {
@@ -241,19 +242,19 @@ export function parseBeatmap(content: string, customId: string): Beatmap {
         const time = Number(parts[0]);
         const beatLength = Number(parts[1]);
         
-        if (!Number.isFinite(beatLength) || !Number.isFinite(time) || time < -1000000 || beatLength === 0 || Math.abs(beatLength) > 600000) {
-          throw new Error('Invalid timing point values.');
+        if (!Number.isFinite(beatLength) || !Number.isFinite(time) || time < -1000000 || beatLength === 0 || Math.abs(beatLength) > MAX_BEAT_LENGTH) {
+          throw new Error(`Timing point error on line ${lineNumber}: time=${parts[0] ?? ''}, beatLength=${parts[1] ?? ''}. Expected finite values, time >= -1000000, and |beatLength| <= ${MAX_BEAT_LENGTH}.`);
         }
         {
           let uninherited = true;
             if (parts.length >= 7) {
              const uninheritedVal = Number(parts[6]);
-             if (!Number.isInteger(uninheritedVal) || (uninheritedVal !== 0 && uninheritedVal !== 1)) throw new Error('Invalid timing point inheritance flag.');
+             if (!Number.isInteger(uninheritedVal) || (uninheritedVal !== 0 && uninheritedVal !== 1)) throw new Error(`Timing point inheritance error on line ${lineNumber}: expected field 7 to be 0 or 1.`);
              uninherited = uninheritedVal === 1;
              } else {
                uninherited = beatLength > 0;
              }
-           if (uninherited && beatLength <= 0) throw new Error('Invalid uninherited timing point.');
+           if (uninherited && beatLength <= 0) throw new Error(`Timing point inheritance error on line ${lineNumber}: uninherited timing points require a positive beatLength.`);
 
           // Scroll speed exactly as lazer's legacy decoder produces it for
           // mania (ruleset 3): red lines reset to 1x; green lines use
@@ -369,7 +370,7 @@ export function parseBeatmap(content: string, customId: string): Beatmap {
 
   if (!hasExplicitKeyCount) {
     if (detectedKeyCount > MAX_KEY_COUNT) {
-      throw new Error('Unsupported beatmap key count. RhythmMania supports 1K through 10K.');
+      throw new Error('Unsupported beatmap key count. Rhythm Mania supports 1K through 10K.');
     }
     if (detectedKeyCount >= MIN_KEY_COUNT && detectedKeyCount <= MAX_KEY_COUNT) {
       finalKeyCount = detectedKeyCount;
@@ -377,7 +378,7 @@ export function parseBeatmap(content: string, customId: string): Beatmap {
   }
 
   if (!isSupportedKeyCount(finalKeyCount)) {
-    throw new Error('Unsupported beatmap key count. RhythmMania supports 1K through 10K.');
+    throw new Error('Unsupported beatmap key count. Rhythm Mania supports 1K through 10K.');
   }
 
   const notes: HitObject[] = [];
@@ -528,7 +529,7 @@ export function calculateDominantBpm(timingPoints: Array<{ time: number; beatLen
  * and dynamic note deduplication.
  */
 export function convertBeatmapKeyCount(beatmap: Beatmap, targetKeyCount: number): Beatmap {
-  if (!isSupportedKeyCount(targetKeyCount)) throw new Error('Unsupported conversion target. RhythmMania supports 1K through 10K.');
+  if (!isSupportedKeyCount(targetKeyCount)) throw new Error('Unsupported conversion target. Rhythm Mania supports 1K through 10K.');
   if (beatmap.keyCount === targetKeyCount) return beatmap;
 
   const originalKeyCount = beatmap.keyCount;

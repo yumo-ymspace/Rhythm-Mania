@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
  * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import React, { useState, useRef, useEffect, useCallback, useDeferredValue } from 'react';
@@ -22,6 +22,7 @@ import { storageManager } from '../../utils/storage/storageManager';
 import { importOskSkin } from '../../utils/beatmaps/skinImport';
 import { preloadBeatmapBackgrounds, unpackBeatmap } from '../../utils/beatmaps/unpackHelper';
 import { computeBeatmapHash } from '../../utils/replays/replayManager';
+import { computeChecksum } from '../../utils/beatmaps/checksum';
 import { extractZipEntry } from '../../utils/beatmaps/zipResolver';
 import { previewPlayer } from '../../audio/previewPlayer';
 import { pickAdjacentIndex } from '../../utils/media/nowPlaying';
@@ -31,6 +32,7 @@ import { contrastTextOn, hexWithAlpha, sampleStarDifficultyColor, STRAIN_STAR_RA
 import { SCROLL_SPEED_MAX, SCROLL_SPEED_MIN } from '../../utils/settings/defaultSettings';
 import { computeScrollTravelTimeMs } from '../../gameplay/mania/playfield/frame/playfieldLayout';
 import { getCatalogSetMetadata } from '../../utils/storage/catalogSetMetadata';
+import { fetchOfficialSet, lookupCatboyChartByChecksum, officialChartRevisionId } from '../../utils/beatmaps/mirrorCatalog';
 
 import ModSelectOverlay from './modSelectOverlay';
 import { TriangleField } from '../global/index';
@@ -80,6 +82,7 @@ function getGradeBadgeClass(grade: string): string {
 // top position means "no upper limit" so charts above the slider range
 // (MAX_STAR_RATING is 20) still show by default.
 const STAR_FILTER_MAX = 15;
+const LAST_SELECTED_STAR_RATING_KEY = 'rhythm_mania_v1_last_selected_star_rating';
 
 /** A beatmap plus the optional saved/catalog metadata Song Select reads. */
 type SongSelectMap = Beatmap & {
@@ -108,6 +111,18 @@ interface SongGroup {
   maps: SongSelectMap[];
 }
 
+function formatImportError(fileName: string, error: unknown): string {
+  const reason = error instanceof Error ? error.message : String(error || 'Unknown import error.');
+  if (/timing point/i.test(reason)) return `Timing-point error in "${fileName}": ${reason}`;
+  if (/mania maps only|unsupported beatmap mode/i.test(reason)) return `Unsupported map mode in "${fileName}": ${reason}`;
+  if (/key count|CircleSize|1K through 10K/i.test(reason)) return `Unsupported key count in "${fileName}": ${reason}`;
+  if (/hit object|playable hit notes/i.test(reason)) return `Hit-object error in "${fileName}": ${reason}`;
+  if (/hold/i.test(reason)) return `Hold-note error in "${fileName}": ${reason}`;
+  if (/security exception|size limit|exceeds/i.test(reason)) return `Import limit/security error in "${fileName}": ${reason}`;
+  if (/zip|package|archive/i.test(reason)) return `Package error in "${fileName}": ${reason}`;
+  return `Import error in "${fileName}": ${reason}`;
+}
+
 interface SongSelectProps {
   settings: GameSettings;
   updateSettings: (s: Partial<GameSettings>) => void;
@@ -119,6 +134,9 @@ interface SongSelectProps {
   onDeleteSongGroup?: (mapIds: string[]) => void;
   onBack?: () => void;
   onOpenOnlineCatalog?: () => void;
+  onNotification?: (title: string, detail: string) => string | void;
+  onUpdateNotification?: (id: string, title: string, detail: string) => void;
+  onErrorNotification?: (detail: string) => void;
   onWatchReplay?: ((record: PlayHistoryRecord, beatmap?: Beatmap) => Promise<{ success: boolean; error?: string }> | void) | undefined;
   playHistory?: PlayHistoryRecord[];
   // When false (fresh app load), Song Select will not pre-select any map.
@@ -133,6 +151,10 @@ interface SongSelectProps {
   onRegisterStep?: (step: (dir: 1 | -1, shuffle: boolean) => boolean) => void;
   /** Explicit pause from the Now Playing bar: suppresses preview autoplay. */
   previewPaused?: boolean;
+  /** Menu track handed into Song Select, preserving its live position. */
+  previewHandoff?: { mapId: string; src: string; positionSec: number } | null;
+  /** True only for the first Song Select visit in this app session. */
+  freshEntry?: boolean;
 }
 
 export default function SongSelect({
@@ -146,6 +168,9 @@ export default function SongSelect({
   onDeleteSongGroup,
   onBack,
   onOpenOnlineCatalog,
+  onNotification,
+  onUpdateNotification,
+  onErrorNotification,
   onWatchReplay,
   playHistory = [],
   shouldAutoSelectOnMount = false,
@@ -153,11 +178,14 @@ export default function SongSelect({
   onPreviewTrackChange,
   onRegisterStep,
   previewPaused = false,
+  previewHandoff = null,
+  freshEntry = false,
 }: SongSelectProps) {
   // Search & Basic UI State
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [selectedCustomMapId, setSelectedCustomMapId] = useState<string>(() => {
-    if (typeof window !== 'undefined' && shouldAutoSelectOnMount) {
+    if (previewHandoff?.mapId) return previewHandoff.mapId;
+    if (shouldAutoSelectOnMount && typeof window !== 'undefined') {
       const savedLastId = localStorage.getItem('rhythm_mania_v1_last_selected_map_id');
       if (savedLastId) return savedLastId;
     }
@@ -289,8 +317,7 @@ export default function SongSelect({
   }, [settings.scrollSpeed, updateSettings]);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [importStatus, setImportStatus] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
-  
+
   const [songDeleteConfirmKey, setSongDeleteConfirmKey] = useState<string | null>(null);
 
 
@@ -583,6 +610,7 @@ export default function SongSelect({
 
   const persistLastDifficultyForMap = useCallback((map: SongSelectMap) => {
     if (!map?.id) return;
+    const rating = getStarRating(map);
     // SongKey-scoped only. Never write artist/title keys: two different
     // songs with the same name share that string, so writing it here lets
     // one song overwrite (and later steal) the other's remembered difficulty.
@@ -601,6 +629,9 @@ export default function SongSelect({
       lastSelectedDifficultyBySongRef.current = updated;
       try {
         localStorage.setItem('rhythm_mania_v1_last_diff_by_song', JSON.stringify(updated));
+        if (Number.isFinite(rating)) {
+          localStorage.setItem(LAST_SELECTED_STAR_RATING_KEY, String(rating));
+        }
       } catch (e) {
         console.warn('Failed to save last selected difficulty by song:', e);
       }
@@ -624,28 +655,24 @@ export default function SongSelect({
   // user starts with a clean, unselected Song Select; only returns from a
   // finished/quit gameplay session opt into auto-resuming the last played map.
   useEffect(() => {
-    if (!shouldAutoSelectOnMount) return;
-    if (!selectedCustomMapId && filteredCustomMaps.length > 0) {
-      const savedLastId = localStorage.getItem('rhythm_mania_v1_last_selected_map_id');
-      if (savedLastId) {
-        const exists = filteredCustomMaps.some(m => m.id === savedLastId);
-        if (exists) {
-          const savedMap = filteredCustomMaps.find(m => m.id === savedLastId);
-          if (savedMap) {
-            void handleSelectCustomMap(savedMap, false, true);
-            requestCarouselCenter(getMapSongKey(savedMap));
-            return;
-          }
-        }
-      }
-
-      const defaultMap = filteredCustomMaps[0];
-      if (defaultMap) {
-        void handleSelectCustomMap(defaultMap, false, true);
-        requestCarouselCenter(getMapSongKey(defaultMap));
-      }
+    if (selectedCustomMapId || filteredCustomMaps.length === 0) return;
+    const savedLastId = previewHandoff?.mapId
+      || (!freshEntry && typeof window !== 'undefined'
+        ? localStorage.getItem('rhythm_mania_v1_last_selected_map_id')
+        : null);
+    const savedMap = savedLastId
+      ? filteredCustomMaps.find((m) => m.id === savedLastId)
+      : undefined;
+    // A menu handoff or persisted selection wins. Otherwise this is the first
+    // Song Select visit, so choose a random downloaded chart instead of the
+    // title-sorted first entry.
+    const nextMap = savedMap
+      || filteredCustomMaps[Math.floor(Math.random() * filteredCustomMaps.length)];
+    if (nextMap) {
+      void handleSelectCustomMap(nextMap, false, true);
+      requestCarouselCenter(getMapSongKey(nextMap));
     }
-  }, [filteredCustomMaps, selectedCustomMapId, shouldAutoSelectOnMount]);
+  }, [filteredCustomMaps, selectedCustomMapId, previewHandoff, shouldAutoSelectOnMount]);
 
   // Group maps by normalized artist & title
   const songGroups = React.useMemo(() => {
@@ -746,9 +773,25 @@ export default function SongSelect({
       if (byName) return byName;
     }
 
-    // Prefer keeping the currently selected difficulty when re-clicking the active group
+    // Prefer keeping the currently selected difficulty when re-clicking the active group.
     const current = pool.find((m) => m.id === selectedCustomMapIdRef.current);
     if (current) return current;
+
+    // For a new song, choose the chart closest to the last selected chart's
+    // star rating so difficulty carries naturally between song sets.
+    const previousRating = typeof window !== 'undefined'
+      ? Number(localStorage.getItem(LAST_SELECTED_STAR_RATING_KEY))
+      : NaN;
+    if (Number.isFinite(previousRating)) {
+      const first = pool[0];
+      if (first) {
+        return pool.reduce((closest, candidate) => {
+          const closestDistance = Math.abs(getStarRating(closest) - previousRating);
+          const candidateDistance = Math.abs(getStarRating(candidate) - previousRating);
+          return candidateDistance < closestDistance ? candidate : closest;
+        }, first);
+      }
+    }
 
     return pool[0];
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -928,6 +971,11 @@ export default function SongSelect({
   const previewOptionsRef = useRef({ enabled: previewEnabled, volume: previewVolume });
   previewOptionsRef.current = { enabled: previewEnabled, volume: previewVolume };
   const previewStartedOnClick = useRef<string | null>(null);
+  // Keep the audible preview tied to the song, not the selected difficulty.
+  // A package can expose a different blob URL for each difficulty even though
+  // all of its charts share the same preview audio.
+  const previewSongKeyRef = useRef<string | null>(null);
+  const previewHandoffStartedRef = useRef<string | null>(null);
   useEffect(() => () => {
     unpackGenerationRef.current += 1;
     if (previewUnpackTimerRef.current) clearTimeout(previewUnpackTimerRef.current);
@@ -962,6 +1010,8 @@ export default function SongSelect({
 
     const cached = applyCachedMediaToMap(map, skipVideo);
     const sameMap = map.id === selectedCustomMapIdRef.current;
+    const songKey = getMapSongKey(map);
+    const sameSong = songKey === previewSongKeyRef.current;
     setSelectedCustomMapId(map.id);
     if (!sameMap) persistLastDifficultyForMap(map);
 
@@ -969,9 +1019,10 @@ export default function SongSelect({
     if (!forceUnpack) {
       const src = cached?.audioUrl;
       const { enabled, volume } = previewOptionsRef.current;
-      if (immediate && enabled && src?.startsWith('blob:') && previewPlayer.getCurrentSrc() !== src) {
+      if (immediate && enabled && src?.startsWith('blob:') && !sameSong && previewPlayer.getCurrentSrc() !== src) {
         previewPlayer.play(src, getPreviewStartMs(map), volume);
         if (previewPlayer.getCurrentSrc() === src) previewStartedOnClick.current = src;
+        previewSongKeyRef.current = songKey;
       }
       if (src && cached?.bgUrl) {
         if (sameMap) setUnpackTrigger(prev => prev + 1);
@@ -1074,14 +1125,33 @@ export default function SongSelect({
     if (isStartingPlayRef.current) return;
     const clickSrc = previewStartedOnClick.current;
     previewStartedOnClick.current = null;
-    if (!previewEnabled || !previewSrc?.startsWith('blob:')) {
+    if (!previewEnabled || !selectedCustomMap) {
       previewPlayer.stop();
+      previewSongKeyRef.current = null;
       return;
     }
-    if (clickSrc !== previewSrc || previewPlayer.getCurrentSrc() !== previewSrc) {
-      previewPlayer.play(previewSrc, previewStartMs, previewOptionsRef.current.volume);
+    const songKey = getMapSongKey(selectedCustomMap);
+    if (!previewSrc?.startsWith('blob:')) {
+      // A difficulty can briefly lose its resolved audio URL while its media
+      // is unpacking. Keep the current preview alive when it is the same song;
+      // otherwise the later ready callback would restart playback from zero.
+      if (previewSongKeyRef.current === songKey && previewPlayer.isPlaying()) return;
+      previewPlayer.stop();
+      previewSongKeyRef.current = null;
+      return;
     }
-  }, [previewEnabled, previewSrc, previewStartMs]);
+    if (previewSongKeyRef.current !== songKey &&
+        (clickSrc !== previewSrc || previewPlayer.getCurrentSrc() !== previewSrc)) {
+      const handoffPositionMs = previewHandoff?.mapId === selectedCustomMap.id
+        ? Math.max(0, previewHandoff.positionSec * 1000)
+        : previewStartMs;
+      previewPlayer.play(previewSrc, handoffPositionMs, previewOptionsRef.current.volume);
+      previewSongKeyRef.current = songKey;
+      if (previewHandoff?.mapId === selectedCustomMap.id) {
+        previewHandoffStartedRef.current = previewHandoff.mapId;
+      }
+    }
+  }, [previewEnabled, previewSrc, previewStartMs, selectedCustomMap, previewHandoff, getMapSongKey]);
 
   // Keep preview volume in sync with the music volume setting
   useEffect(() => {
@@ -1238,11 +1308,12 @@ export default function SongSelect({
     const isSingleOsu = file.name.toLowerCase().endsWith('.osu');
 
     if (!isZip && !isSingleOsu) {
-      setImportStatus({ type: 'err', msg: 'Supports beatmap (.osu/.osz) or skin (.osk) files.' });
+      const message = 'Supports beatmap (.osu/.osz) or skin (.osk) files.';
+      onErrorNotification?.(message);
       return;
     }
 
-    setImportStatus({ type: 'ok', msg: `Decompressing & importing ${file.name}...` });
+    const importNotificationId = onNotification?.('Import in progress', `Processing ${file.name}…`);
 
     try {
       if (isSingleOsu) {
@@ -1272,7 +1343,9 @@ export default function SongSelect({
         mapWithMeta.starRatingVersion = STRAIN_STAR_RATING_VERSION;
 
         onImportBeatmap(parsedMap);
-        setImportStatus({ type: 'ok', msg: `Successfully imported "${parsedMap.title}" - [${parsedMap.difficulty}] difficulty!` });
+        if (importNotificationId && onUpdateNotification) {
+          onUpdateNotification(importNotificationId, 'Import complete', `${parsedMap.title} is ready to play.`);
+        }
         setSelectedCustomMapId(parsedMap.id);
         requestCarouselCenter(getMapSongKey(parsedMap));
       } else {
@@ -1294,21 +1367,23 @@ export default function SongSelect({
           const skin = await importOskSkin(await file.arrayBuffer());
           await storageManager.saveSkin(skin);
           updateSettings({ skinId: `osk:${skin.id}`, barSkinStyle: undefined });
-          setImportStatus({ type: 'ok', msg: `Imported skin "${skin.name}" and selected it for gameplay.` });
+          if (importNotificationId && onUpdateNotification) {
+            onUpdateNotification(importNotificationId, 'Import complete', `Skin "${skin.name}" is selected for gameplay.`);
+          }
           return;
         }
         validateZipLimits(zip);
         
          const extractionBudget = createZipExtractionBudget();
          const fileNames = Object.keys(zip.files);
-        const beatmapFiles: { name: string; content: string }[] = [];
+        const beatmapFiles: { name: string; content: string; raw: ArrayBuffer }[] = [];
 
         for (const name of fileNames) {
           const zipEntry = zip.files[name];
           if (zipEntry && name.toLowerCase().endsWith('.osu') && !zipEntry.dir) {
              const raw = await extractZipEntry(zipEntry, name, extractionBudget);
              const content = decodeBoundedUtf8(raw, `Beatmap file ${name}`);
-            beatmapFiles.push({ name, content });
+             beatmapFiles.push({ name, content, raw });
           }
         }
 
@@ -1325,20 +1400,60 @@ export default function SongSelect({
           const beatmapStr = beatmapFiles[i];
           if (!beatmapStr) continue;
           const mapId = `${packageId}_idx${i}`;
-          const parsedMap = parseBeatmap(beatmapStr.content, mapId);
+          let parsedMap: Beatmap;
+          try {
+            parsedMap = parseBeatmap(beatmapStr.content, mapId);
+          } catch (error) {
+            const reason = error instanceof Error ? error.message : 'Unknown .osu parser error.';
+            throw new Error(`Could not import "${beatmapStr.name}": ${reason}`);
+          }
 
           if (parsedMap.notes.length > 0) {
             const media = parseMediaPaths(beatmapStr.content);
             const mapWithMeta: SongSelectMap = parsedMap;
+            let syncedChart: Awaited<ReturnType<typeof lookupCatboyChartByChecksum>> = null;
+            try {
+              const md5 = await computeChecksum(beatmapStr.raw, 'md5');
+              syncedChart = await lookupCatboyChartByChecksum(md5);
+            } catch {
+              syncedChart = null;
+            }
+            const syncedSetId = syncedChart?.sourceSetId;
+            const syncedRevisionId = syncedChart && syncedSetId
+              ? officialChartRevisionId(syncedSetId, syncedChart)
+              : null;
             mapWithMeta.packageId = packageId;
             mapWithMeta.audioFilename = media.audioFilename;
             mapWithMeta.videoFilename = media.videoFilename;
             mapWithMeta.bgFilename = media.bgFilename;
             mapWithMeta.originalContent = beatmapStr.content;
             mapWithMeta.isCached = true;
-            mapWithMeta.isServerMap = false;
-            mapWithMeta.catalogSetId = null;
-            mapWithMeta.catalogMapId = null;
+            let confirmedSet: Awaited<ReturnType<typeof fetchOfficialSet>> = null;
+            if (syncedChart && syncedSetId) {
+              try {
+                confirmedSet = await fetchOfficialSet(syncedSetId);
+              } catch {
+                confirmedSet = null;
+              }
+            }
+            const isSynced = Boolean(syncedChart && syncedSetId && syncedRevisionId && confirmedSet);
+            mapWithMeta.isServerMap = isSynced;
+            mapWithMeta.catalogSetId = isSynced ? `osuapi_${syncedSetId}` : null;
+            mapWithMeta.catalogMapId = isSynced ? syncedRevisionId : null;
+            mapWithMeta.chartRevisionId = isSynced ? syncedRevisionId ?? undefined : undefined;
+            mapWithMeta.sourceSetId = isSynced ? syncedSetId : undefined;
+            mapWithMeta.sourceChartId = isSynced ? syncedChart?.id : undefined;
+            mapWithMeta.checksum = isSynced ? syncedChart?.checksum : undefined;
+            mapWithMeta.checksumAlgorithm = isSynced && syncedChart ? (syncedChart.checksum.length === 64 ? 'sha256' : 'md5') : undefined;
+            mapWithMeta.rankStatus = isSynced ? confirmedSet?.status : undefined;
+            if (isSynced && syncedChart && confirmedSet) {
+              mapWithMeta.coverUrl = confirmedSet.slimCoverUrl || confirmedSet.coverUrl;
+              if (syncedChart.starRating > 0) {
+                mapWithMeta.starRating = syncedChart.starRating;
+                mapWithMeta.starRatingSource = 'osu-api-download';
+                mapWithMeta.starRatingVersion = undefined;
+              }
+            }
             mapWithMeta.beatmapHash = computeBeatmapHash(parsedMap);
             mapWithMeta.starRating = Math.round(
               calculateManiaDifficultyAttributes(parsedMap.notes, parsedMap.keyCount, 1).starRating * 100,
@@ -1354,7 +1469,9 @@ export default function SongSelect({
 
         if (successCount > 0) {
            await onImportPackage(packageId, file.name, file, stagedMaps);
-           setImportStatus({ type: 'ok', msg: `Successfully unpacked ${successCount} playable difficulties!` });
+           if (importNotificationId && onUpdateNotification) {
+             onUpdateNotification(importNotificationId, 'Import complete', `${file.name} is ready to play.`);
+           }
           if (lastId) {
             setSelectedCustomMapId(lastId);
             const lastMap = stagedMaps.find((m) => m.id === lastId);
@@ -1365,9 +1482,11 @@ export default function SongSelect({
         }
       }
     } catch (err: unknown) {
-      setImportStatus({ type: 'err', msg: err instanceof Error ? err.message : 'Failure processing package structure.' });
-    } finally {
-      setTimeout(() => setImportStatus(null), 5000);
+      const message = formatImportError(file.name, err);
+      if (importNotificationId && onUpdateNotification) {
+        onUpdateNotification(importNotificationId, 'Import failed', message);
+      }
+      onErrorNotification?.(message);
     }
   };
 
@@ -1498,7 +1617,6 @@ export default function SongSelect({
             getGradeBadgeClass={getGradeBadgeClass}
             onOpenOnlineCatalog={onOpenOnlineCatalog}
             onImportClick={() => fileInputRef.current?.click()}
-            importStatus={importStatus}
           />
         </div>
 

@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
  * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import { type Beatmap, type BeatmapStatus, type GameSettings, type PlayHistoryRecord, type ReplayClientInfo, type ReplayFrame, type ReplaySource, type ScoreState } from '../../types';
@@ -205,11 +205,11 @@ function hashString(str: string): string {
   return fnvHash.toString(16).padStart(8, '0') + secondaryHash.toString(16).padStart(8, '0');
 }
 
-export interface RhythmmaniaIdentity {
+export interface RhythmManiaIdentity {
   beatmapStatus: BeatmapStatus;
   beatmapID: number;
   beatmapsetID: number;
-  rhythmmaniaID: string;
+  rhythmManiaID: string;
   checksum?: string | undefined;
   checksumAlgorithm?: 'md5' | 'sha256' | undefined;
   isLocal: boolean;
@@ -246,7 +246,7 @@ function checksumAlgorithmFor(checksum: string): 'md5' | 'sha256' {
   return checksum.length === 64 ? 'sha256' : 'md5';
 }
 
-export function parseRhythmmaniaId(value: unknown): { beatmapID: number; beatmapsetID: number; checksum: string } | 'rm_local' | null {
+export function parseRhythmManiaId(value: unknown): { beatmapID: number; beatmapsetID: number; checksum: string } | 'rm_local' | null {
   if (value === 'rm_local') return 'rm_local';
   if (typeof value !== 'string') return null;
   const match = value.match(/^rm_(\d+)_(\d+)_([a-f0-9]{32}|[a-f0-9]{64})$/i);
@@ -258,7 +258,7 @@ export function parseRhythmmaniaId(value: unknown): { beatmapID: number; beatmap
   };
 }
 
-export function buildRhythmmaniaId(input: {
+export function buildRhythmManiaId(input: {
   beatmapStatus?: BeatmapStatus | string | null | undefined;
   beatmapID?: number | null | undefined;
   beatmapsetID?: number | null | undefined;
@@ -272,12 +272,12 @@ export function buildRhythmmaniaId(input: {
   return `rm_${beatmapID}_${beatmapsetID}_${checksum}`;
 }
 
-function localIdentity(checksum?: string, checksumAlgorithm?: 'md5' | 'sha256'): RhythmmaniaIdentity {
+function localIdentity(checksum?: string, checksumAlgorithm?: 'md5' | 'sha256'): RhythmManiaIdentity {
   return {
     beatmapStatus: 'local',
     beatmapID: 0,
     beatmapsetID: -1,
-    rhythmmaniaID: 'rm_local',
+    rhythmManiaID: 'rm_local',
     checksum,
     checksumAlgorithm: checksumAlgorithm ?? (checksum ? checksumAlgorithmFor(checksum) : undefined),
     isLocal: true,
@@ -285,7 +285,7 @@ function localIdentity(checksum?: string, checksumAlgorithm?: 'md5' | 'sha256'):
 }
 
 /** Identity for a concrete chart object (downloaded, catalogued, or local). */
-export function getBeatmapRhythmmaniaIdentity(beatmap: Beatmap | null | undefined): RhythmmaniaIdentity {
+export function getBeatmapRhythmManiaIdentity(beatmap: Beatmap | null | undefined): RhythmManiaIdentity {
   if (!beatmap) return localIdentity();
   const converted = beatmap.id.includes('_converted_');
   const setFromCatalog = positiveIntId(beatmap.sourceSetId)
@@ -309,7 +309,7 @@ export function getBeatmapRhythmmaniaIdentity(beatmap: Beatmap | null | undefine
     beatmapStatus,
     beatmapID,
     beatmapsetID,
-    rhythmmaniaID: buildRhythmmaniaId({ beatmapStatus, beatmapID, beatmapsetID, checksum }),
+    rhythmManiaID: buildRhythmManiaId({ beatmapStatus, beatmapID, beatmapsetID, checksum }),
     checksum,
     checksumAlgorithm: checksumAlgorithm ?? checksumAlgorithmFor(checksum),
     isLocal: false,
@@ -317,14 +317,15 @@ export function getBeatmapRhythmmaniaIdentity(beatmap: Beatmap | null | undefine
 }
 
 /** Identity for a history record, optionally enriched by its matched chart. */
-export function getRecordRhythmmaniaIdentity(
+export function getRecordRhythmManiaIdentity(
   record: Partial<PlayHistoryRecord>,
   beatmap?: Beatmap | null | undefined,
-): RhythmmaniaIdentity {
-  const parsed = parseRhythmmaniaId(record.rhythmmaniaID);
-  const fromBeatmap = beatmap ? getBeatmapRhythmmaniaIdentity(beatmap) : null;
+): RhythmManiaIdentity {
+  const recordIdentity = record.rhythmManiaID;
+  const parsed = parseRhythmManiaId(recordIdentity);
+  const fromBeatmap = beatmap ? getBeatmapRhythmManiaIdentity(beatmap) : null;
   const hasExplicitIdentity = Boolean(
-    record.beatmapStatus || record.beatmapID || record.beatmapsetID || record.rhythmmaniaID,
+    record.beatmapStatus || record.beatmapID || record.beatmapsetID || recordIdentity,
   );
   if (fromBeatmap && !hasExplicitIdentity) return fromBeatmap;
 
@@ -362,7 +363,7 @@ export function getRecordRhythmmaniaIdentity(
     beatmapStatus,
     beatmapID,
     beatmapsetID,
-    rhythmmaniaID: buildRhythmmaniaId({ beatmapStatus, beatmapID, beatmapsetID, checksum }),
+    rhythmManiaID: buildRhythmManiaId({ beatmapStatus, beatmapID, beatmapsetID, checksum }),
     checksum,
     checksumAlgorithm: record.checksumAlgorithm ?? checksumAlgorithmFor(checksum),
     isLocal: false,
@@ -454,7 +455,7 @@ export function createPlayHistoryRecord(params: {
   const sourceSetId = typeof beatmap.sourceSetId === 'number' ? beatmap.sourceSetId : (
     catalogInfo.catalogSetId ? Number(catalogInfo.catalogSetId.replace(/^osuapi_/, '')) || null : null);
   const sourceChartId = typeof beatmap.sourceChartId === 'number' ? beatmap.sourceChartId : null;
-  const identity = getBeatmapRhythmmaniaIdentity(beatmap);
+  const identity = getBeatmapRhythmManiaIdentity(beatmap);
   const username = sanitizeDisplayText(recordedSettings?.localDisplayName, 80) || 'guest-local';
   return {
     id,
@@ -478,7 +479,7 @@ export function createPlayHistoryRecord(params: {
     beatmapStatus: identity.beatmapStatus,
     beatmapID: identity.beatmapID,
     beatmapsetID: identity.beatmapsetID,
-    rhythmmaniaID: identity.rhythmmaniaID,
+    rhythmManiaID: identity.rhythmManiaID,
     replaySource,
     catalogSetId: catalogInfo.catalogSetId,
     catalogMapId: catalogInfo.catalogMapId,
@@ -554,7 +555,7 @@ export function migrateHistoryRecord(rawRecord: unknown, availableBeatmaps: Beat
   const cleanChecksum = typeof rawRecord.checksum === 'string' && /^[a-f0-9]{32}$|^[a-f0-9]{64}$/i.test(rawRecord.checksum.trim())
     ? rawRecord.checksum.trim().slice(0, 128)
     : undefined;
-  const identity = getRecordRhythmmaniaIdentity(rawRecord as Partial<PlayHistoryRecord>, matchedMap || null);
+  const identity = getRecordRhythmManiaIdentity(rawRecord as Partial<PlayHistoryRecord>, matchedMap || null);
   const username = resolveRecordUsername(rawRecord as Pick<PlayHistoryRecord, 'username' | 'playedBy'>);
   return {
     id: recordId,
@@ -575,7 +576,7 @@ export function migrateHistoryRecord(rawRecord: unknown, availableBeatmaps: Beat
     beatmapStatus: identity.beatmapStatus,
     beatmapID: identity.beatmapID,
     beatmapsetID: identity.beatmapsetID,
-    rhythmmaniaID: identity.rhythmmaniaID,
+    rhythmManiaID: identity.rhythmManiaID,
     replaySource: rawReplaySource,
     catalogSetId: typeof rawRecord.catalogSetId === 'string' ? sanitizeIdString(rawRecord.catalogSetId, 128) || catalogInfo.catalogSetId : rawRecord.catalogSetId === null ? null : catalogInfo.catalogSetId,
     catalogMapId: typeof rawRecord.catalogMapId === 'string' ? sanitizeIdString(rawRecord.catalogMapId, 128) || catalogInfo.catalogMapId : rawRecord.catalogMapId === null ? null : catalogInfo.catalogMapId,
@@ -677,7 +678,7 @@ export function findMatchingBeatmap(
     sourceChartId?: number | null | undefined;
     beatmapID?: number | null | undefined;
     beatmapsetID?: number | null | undefined;
-    rhythmmaniaID?: string | null | undefined;
+    rhythmManiaID?: string | null | undefined;
     catalogSetId?: string | null | undefined;
     beatmapTitle?: string;
     beatmapArtist?: string;
@@ -693,16 +694,17 @@ export function findMatchingBeatmap(
   const targetBeatmapID = positiveIntId(rec.beatmapID) ?? positiveIntId(rec.sourceChartId);
   const targetBeatmapsetID = positiveIntId(rec.beatmapsetID) ?? positiveIntId(rec.sourceSetId);
 
-  // 0. `.rmr` v4 identity: exact osu difficulty + set, then canonical rhythmmaniaID.
+  // 0. `.rmr` v4 identity: exact osu difficulty + set, then canonical rhythmManiaID.
   if (targetBeatmapID && targetBeatmapsetID) {
     const byIds = allBeatmaps.find(b => {
-      const identity = getBeatmapRhythmmaniaIdentity(b);
+      const identity = getBeatmapRhythmManiaIdentity(b);
       return identity.beatmapID === targetBeatmapID && identity.beatmapsetID === targetBeatmapsetID;
     });
     if (byIds) return byIds;
   }
-  if (rec.rhythmmaniaID && rec.rhythmmaniaID !== 'rm_local') {
-    const byRhythmmaniaId = allBeatmaps.find(b => getBeatmapRhythmmaniaIdentity(b).rhythmmaniaID === rec.rhythmmaniaID);
+  const recordIdentity = rec.rhythmManiaID;
+  if (recordIdentity && recordIdentity !== 'rm_local') {
+    const byRhythmmaniaId = allBeatmaps.find(b => getBeatmapRhythmManiaIdentity(b).rhythmManiaID === recordIdentity);
     if (byRhythmmaniaId) return byRhythmmaniaId;
   }
 

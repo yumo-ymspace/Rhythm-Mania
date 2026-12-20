@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
- * You may modify and use this file for non-competing purposes, provided
+ * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
@@ -17,7 +17,6 @@ import { sanitizeCssUrl } from '../../utils/ui-support/securityLimits';
 import { contrastTextOn, hexWithAlpha, mixWithWhite, sampleStarDifficultyColor } from '../../utils/beatmaps/starRating';
 import { buildBackgroundCacheKey, storageManager } from '../../utils/storage/storageManager';
 import { AssetLifecycleManager, isBrowserPlayableVideoFilename } from '../../utils/media/assetLifecycle';
-import { LAZER_EASE_OUT_QUINT } from '../global/motion';
 
 // Layout effects run before paint (no first-frame flash); on the server
 // they fall back to passive effects to avoid SSR warnings.
@@ -281,18 +280,34 @@ function getKeyDotColor(keyCount: number): string {
  * known status) resolve to null so both pills show LOCAL instead of a
  * false RANKED.
  */
-export type DisplayRankStatus = 'ranked' | 'loved' | 'graveyard';
+export type DisplayRankStatus =
+  | 'ranked'
+  | 'approved'
+  | 'qualified'
+  | 'loved'
+  | 'graveyard'
+  | 'pending'
+  | 'wip'
+  | 'local';
 
 export function normalizeRankStatus(value: unknown): DisplayRankStatus | null {
-  switch (String(value ?? '').toLowerCase()) {
+  switch (String(value ?? '').trim().toLowerCase()) {
     case 'ranked':
-    case 'approved':
-    case 'qualified':
       return 'ranked';
+    case 'approved':
+      return 'approved';
+    case 'qualified':
+      return 'qualified';
     case 'loved':
       return 'loved';
     case 'graveyard':
       return 'graveyard';
+    case 'pending':
+      return 'pending';
+    case 'wip':
+      return 'wip';
+    case 'local':
+      return 'local';
     default:
       return null;
   }
@@ -318,21 +333,31 @@ export function resolveMapsRankStatus(maps: Array<Beatmap | null | undefined> | 
   return null;
 }
 
-/**
- * Returns rank status badge info (Ranked, Loved, Graveyard, or Local).
- * Unknown statuses (including legacy downloads imported without a saved
- * status) show LOCAL — never a default RANKED.
- */
-function getRankStatusBadge(group: CarouselSongGroup): { label: string; bgClass: string } {
-  // Scan the whole listed group, not just the first diff: a chart without
-  // a saved status inherits its set's status from already-downloaded
-  // siblings before falling back to LOCAL.
-  const status = resolveMapsRankStatus(group.maps);
-  if (status === 'ranked') return { label: 'RANKED', bgClass: 'lazer-status-pill is-ranked' };
-  if (status === 'loved') return { label: 'LOVED', bgClass: 'lazer-status-pill is-loved' };
-  if (status === 'graveyard') return { label: 'GRAVEYARD', bgClass: 'lazer-status-pill is-graveyard' };
-  return { label: 'LOCAL', bgClass: 'lazer-status-pill is-graveyard' };
+export function getRankStatusBadge(status: DisplayRankStatus | null | undefined): { label: string; className: string } {
+  switch (status) {
+    case 'ranked':
+      return { label: 'RANKED', className: 'lazer-status-pill is-ranked' };
+    case 'approved':
+      return { label: 'APPROVED', className: 'lazer-status-pill is-approved' };
+    case 'qualified':
+      return { label: 'QUALIFIED', className: 'lazer-status-pill is-qualified' };
+    case 'loved':
+      return { label: 'LOVED', className: 'lazer-status-pill is-loved' };
+    case 'pending':
+      return { label: 'PENDING', className: 'lazer-status-pill is-pending' };
+    case 'wip':
+      return { label: 'WIP', className: 'lazer-status-pill is-wip' };
+    case 'graveyard':
+      return { label: 'GRAVEYARD', className: 'lazer-status-pill is-graveyard' };
+    default:
+      return { label: 'LOCAL', className: 'lazer-status-pill is-local' };
+  }
 }
+
+/**
+ * Returns rank status badge info for a song group. Unknown statuses and
+ * legacy downloads without a saved status show LOCAL.
+ */
 
 function isBetterRecord(a: PlayHistoryRecord, b: PlayHistoryRecord): boolean {
   if (a.score !== b.score) return a.score > b.score;
@@ -374,7 +399,6 @@ interface CarouselGroupCardProps {
   isFavorite: boolean;
   selectedMapId?: string | undefined;
   fallbackIndentPx: number | string;
-  fallbackDiffsIndentPx: number | string;
   fallbackExtendRightPx: number;
   fallbackMarginTopPx: number;
   onSelectGroup: (group: CarouselSongGroup) => void;
@@ -403,7 +427,6 @@ const CarouselGroupCard = memo(function CarouselGroupCard({
   isFavorite,
   selectedMapId,
   fallbackIndentPx,
-  fallbackDiffsIndentPx,
   fallbackExtendRightPx,
   fallbackMarginTopPx,
   onSelectGroup,
@@ -419,7 +442,10 @@ const CarouselGroupCard = memo(function CarouselGroupCard({
     () => [...group.maps].sort((a, b) => getStarRating(a) - getStarRating(b)),
     [group.maps, getStarRating],
   );
-  const rankBadge = useMemo(() => getRankStatusBadge(group), [group]);
+  const rankBadge = useMemo(
+    () => getRankStatusBadge(resolveMapsRankStatus(group.maps)),
+    [group.maps],
+  );
   const uniqueKeys = useMemo(
     () => Array.from(new Set(group.maps.map(m => m.keyCount).filter(Boolean)))
       .sort((a, b) => Number(a) - Number(b)),
@@ -456,33 +482,41 @@ const CarouselGroupCard = memo(function CarouselGroupCard({
     >
       {/* SET CARD — hud/songselect.jpg: tall art card, status pill, title/artist, mode icon + diff dots */}
       <div
-        role="button"
-        tabIndex={0}
-        aria-pressed={isActive}
-        onPointerEnter={onHoverGroup ? (e) => {
-          if (e.pointerType === 'mouse' && !e.buttons) onHoverGroup(group);
-        } : undefined}
-        onPointerLeave={onLeaveGroup}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onSelectGroup(group);
-          }
-        }}
-        onClick={() => onSelectGroup(group)}
-        className={`lazer-carousel-card ${isActive ? 'is-active' : ''}`}
-        style={{ marginLeft: fallbackIndentPx, marginRight: fallbackExtendRightPx }}
+        className={`lazer-carousel-card-shell ${isActive ? 'is-active' : ''}`}
+        style={{
+          '--carousel-banner-left': fallbackIndentPx,
+          marginLeft: isActive ? 'calc(var(--carousel-banner-left) - 36px)' : fallbackIndentPx,
+          marginRight: fallbackExtendRightPx,
+          width: isActive ? 'calc(100% - var(--carousel-banner-left) + 36px)' : undefined,
+        } as React.CSSProperties}
       >
-        <div className="lazer-carousel-card-art absolute inset-0 pointer-events-none" aria-hidden="true">
-          <SongBannerArt group={group} />
-        </div>
-        {/* Scrim over the banner art only — lifts on hover/selection so cover art brightens below the text. */}
-        <div className="lazer-carousel-card-scrim absolute inset-0 pointer-events-none" aria-hidden="true" />
-        <div className="lazer-carousel-card-rim" aria-hidden="true" />
-        <div className="lazer-carousel-card-accent" aria-hidden="true" />
+        {isActive && <div className="lazer-carousel-card-accent" aria-hidden="true" />}
+        <div
+          role="button"
+          tabIndex={0}
+          aria-pressed={isActive}
+          onPointerEnter={onHoverGroup ? (e) => {
+            if (e.pointerType === 'mouse' && !e.buttons) onHoverGroup(group);
+          } : undefined}
+          onPointerLeave={onLeaveGroup}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onSelectGroup(group);
+            }
+          }}
+          onClick={() => onSelectGroup(group)}
+          className={`lazer-carousel-card ${isActive ? 'is-active' : ''}`}
+        >
+          <div className="lazer-carousel-card-art absolute inset-0 pointer-events-none" aria-hidden="true">
+            <SongBannerArt group={group} />
+          </div>
+          {/* Scrim over the banner art only — lifts on hover/selection so cover art brightens below the text. */}
+          <div className="lazer-carousel-card-scrim absolute inset-0 pointer-events-none" aria-hidden="true" />
+          <div className="lazer-carousel-card-rim" aria-hidden="true" />
 
-        {/* Set Card Content */}
-        <div className="relative flex items-center justify-between px-3.5 py-2 gap-3 min-h-[56px]">
+          {/* Set Card Content */}
+          <div className="relative flex items-center justify-between px-3.5 py-2 gap-3">
           <div className="flex items-start gap-2 min-w-0 flex-1 overflow-hidden">
             <div className="lazer-carousel-card-label flex flex-col text-left overflow-hidden min-w-0 flex-1">
               <h4 className="font-extrabold font-sans text-base sm:text-lg text-white tracking-tight truncate leading-tight order-first">
@@ -492,7 +526,7 @@ const CarouselGroupCard = memo(function CarouselGroupCard({
                 {group.artist || 'Unknown Artist'}
               </span>
               <div className="flex items-center gap-1.5 mt-1">
-                <span className={`px-1.5 py-px rounded-xs text-[9px] font-mono font-black uppercase tracking-wider ${rankBadge.bgClass}`}>
+                <span className={rankBadge.className}>
                   {rankBadge.label}
                 </span>
                 {/* mania mode pill: white text, white outline, transparent infill */}
@@ -537,14 +571,12 @@ const CarouselGroupCard = memo(function CarouselGroupCard({
           </div>
         </div>
       </div>
+      </div>
 
       {/* EXPANDED DIFFICULTY ROWS — independent of the song banner's selection
           width animation so difficulties appear at full resting length immediately */}
       {isExpanded && (
-          <div
-            className="lazer-carousel-diffs overflow-hidden pl-5 pr-1 flex flex-col gap-1"
-            style={{ marginLeft: fallbackDiffsIndentPx, marginRight: 0 }}
-          >
+          <div className="lazer-carousel-diffs flex flex-col gap-1">
             {diffRows.map(({ diff, rating, tint, dotCount, starFill }) => {
               const isDiffSelected = selectedMapId === diff.id;
 
@@ -575,7 +607,8 @@ const CarouselGroupCard = memo(function CarouselGroupCard({
                   style={{
                     background: tint.bg,
                     borderColor: isDiffSelected ? tint.edge : undefined,
-                  }}
+                    '--diff-edge': tint.edge,
+                  } as React.CSSProperties}
                 >
                   <div className="lazer-carousel-diff-rim" aria-hidden="true" />
                   <div className="lazer-carousel-diff-accent" aria-hidden="true" />
@@ -645,18 +678,30 @@ export function SongSelectCarousel({
   // The selected banner renders at ~96% of the carousel width (15% longer
   // than the rest); other banners render at ~83.5%, right-aligned.
   //
-  // Difficulty rows and the banner lay out at their final width. A visual
-  // reveal on the banner runs alongside the scroll glide.
+  // Difficulty rows follow the same distance-based taper as their song
+  // banner, with a smaller base inset so their longer resting width remains
+  // visible. A visual reveal on the banner runs alongside the scroll glide.
   const MAX_INDENT_PX = 32;
-  const CENTER_INDENT_PX = 12;
+  // The centre inset is 30px smaller than the edge inset, making the
+  // centre-approach expansion 1.5x the previous 20px effect.
+  const CENTER_INDENT_PX = 2;
   const RANGE_PX = 300;
   const BANNER_LEFT_FRACTION = 0.165;
+  // Difficulty rows keep the same distance-based taper as song banners, but
+  // use a smaller base inset so their inner padding still leaves them longer
+  // than an unselected song banner.
+  const DIFF_LEFT_FRACTION = 0.10;
   const SELECTED_BANNER_LEFT_FRACTION = 0.04;
+  // Keep the selected difficulty slightly shorter than its song banner.
+  const SELECTED_DIFF_LEFT_FRACTION = 0.055;
   const SELECTED_RIGHT_EXTEND_PX = 0;
   const UNSELECTED_RIGHT_OVERLAP_PX = 0;
   const UNSELECTED_OVERLAP_PX = 3;
   const SELECTED_GAP_PX = 6;
-  const GLIDE_DURATION_MS = 240;
+  const GLIDE_DURATION_MS = 250;
+  // Keep banner geometry and the centre scroll on one clock so a selection
+  // never finishes early and leaves the taper to snap to a new position.
+  const BANNER_SELECTION_DURATION_MS = GLIDE_DURATION_MS;
 
   const easeOutQuint = (t: number): number => 1 - Math.pow(1 - t, 5);
 
@@ -690,7 +735,10 @@ export function SongSelectCarousel({
   const hasInitializedRef = useRef(false);
   const lastCenterNonceRef = useRef<number | undefined>(undefined);
   const motionRaf = useRef(0);
-  const bannerAnimations = useRef<Animation[]>([]);
+  const bannerAnimations = useRef(new Map<string, {
+    from: number;
+    startedAt: number;
+  }>());
   const scrollGlideRef = useRef<{
     fromTop: number;
     toTop: number;
@@ -704,12 +752,25 @@ export function SongSelectCarousel({
   topSpacerRef.current = TOP_SPACER_PX;
   const [listReady, setListReady] = React.useState(false);
 
-  const syncDiffBase = (container: HTMLDivElement) => {
-    const group = expandedKeyRef.current && itemEls.current.get(expandedKeyRef.current);
-    const diffs = group ? group.querySelector<HTMLElement>('.lazer-carousel-diffs') : null;
-    if (diffs) {
-      diffs.style.marginLeft = `${Math.round(container.clientWidth * SELECTED_BANNER_LEFT_FRACTION)}px`;
+  const syncDiffBase = () => {
+    const expandedKey = expandedKeyRef.current;
+    const group = expandedKey ? itemEls.current.get(expandedKey) : undefined;
+    const rows = group?.querySelectorAll<HTMLElement>('.lazer-carousel-diff-row');
+    rows?.forEach((row) => {
+      row.style.marginLeft = `${DIFF_LEFT_FRACTION * 100}%`;
+      row.style.marginRight = '0px';
+      row.style.width = `${(1 - DIFF_LEFT_FRACTION) * 100}%`;
+    });
+  };
+
+  const getOffsetTopWithin = (element: HTMLElement, ancestor: HTMLElement): number => {
+    let top = 0;
+    let current: HTMLElement | null = element;
+    while (current && current !== ancestor) {
+      top += current.offsetTop;
+      current = current.offsetParent as HTMLElement | null;
     }
+    return top;
   };
 
   const measureCenters = () => {
@@ -745,31 +806,69 @@ export function SongSelectCarousel({
     return clamp(groupEl.offsetTop - topSpacerRef.current);
   };
 
-  const updateTaper = () => {
+  const updateTaper = (now = typeof performance !== 'undefined' ? performance.now() : 0) => {
     const container = containerRef?.current;
     if (!container) return;
     const selectedKey = selectedKeyRef.current;
     const { scrollTop, clientHeight, clientWidth, scrollHeight } = container;
-    const viewCenter = scrollTop + clientHeight / 2;
-    const baseShrinkPx = Math.round(clientWidth * BANNER_LEFT_FRACTION);
-    const selectedShrinkPx = Math.round(clientWidth * SELECTED_BANNER_LEFT_FRACTION);
+    const usableTop = topSpacerRef.current;
+    const usableBottom = clientHeight;
+    const viewCenter = scrollTop + (usableTop + usableBottom) / 2;
+    const baseShrinkPx = clientWidth * BANNER_LEFT_FRACTION;
+    const diffBaseShrinkPx = clientWidth * DIFF_LEFT_FRACTION;
+    const selectedShrinkPx = clientWidth * SELECTED_BANNER_LEFT_FRACTION;
 
     for (let gi = 0; gi < groupsRef.current.length; gi += 1) {
       const g = groupsRef.current[gi];
       if (!g) continue;
       const el = itemEls.current.get(g.songKey);
       if (!el) continue;
-      const cardEl = el.firstElementChild as HTMLElement | null;
-      if (!cardEl) continue;
+      const shellEl = el.firstElementChild as HTMLElement | null;
+      const cardEl = shellEl?.querySelector<HTMLElement>('.lazer-carousel-card') ?? null;
+      if (!shellEl || !cardEl) continue;
 
       const center = centersCache.current.get(g.songKey);
       if (center === undefined) continue;
       const t = Math.min(1, Math.abs(center - viewCenter) / RANGE_PX);
-      const indent = Math.round(CENTER_INDENT_PX + (MAX_INDENT_PX - CENTER_INDENT_PX) * Math.pow(t, 0.85));
-      const left = g.songKey === selectedKey ? selectedShrinkPx : baseShrinkPx + indent;
+      const indent = CENTER_INDENT_PX + (MAX_INDENT_PX - CENTER_INDENT_PX) * Math.pow(t, 0.85);
+      const targetLeft = g.songKey === selectedKey ? selectedShrinkPx : baseShrinkPx + indent;
+      const transition = bannerAnimations.current.get(g.songKey);
+      let left = targetLeft;
+      if (transition) {
+        const rawP = Math.min(1, Math.max(0, (now - transition.startedAt) / BANNER_SELECTION_DURATION_MS));
+        const eased = easeOutQuint(rawP);
+        left = transition.from + (targetLeft - transition.from) * eased;
+        if (rawP === 1) bannerAnimations.current.delete(g.songKey);
+      }
       renderedCardLeftPx.current.set(g.songKey, left);
-      const leftStr = `${left}px`;
-      if (cardEl.style.marginLeft !== leftStr) cardEl.style.marginLeft = leftStr;
+      const shellLeft = g.songKey === selectedKey ? left - 36 : left;
+      const shellLeftStr = `${shellLeft}px`;
+      if (shellEl.style.marginLeft !== shellLeftStr) shellEl.style.marginLeft = shellLeftStr;
+      if (g.songKey === selectedKey) {
+        const shellWidth = `calc(100% - ${left}px + 36px)`;
+        if (shellEl.style.width !== shellWidth) shellEl.style.width = shellWidth;
+      } else if (shellEl.style.width) {
+        shellEl.style.width = '';
+      }
+
+      const diffs = el.querySelector<HTMLElement>('.lazer-carousel-diffs');
+      if (diffs) {
+        const rows = diffs.querySelectorAll<HTMLElement>('.lazer-carousel-diff-row');
+        rows.forEach((row) => {
+          const rowCenter = el.offsetTop + getOffsetTopWithin(row, el) + row.offsetHeight / 2;
+          const rowT = Math.min(1, Math.abs(rowCenter - viewCenter) / RANGE_PX);
+          const rowIndent = CENTER_INDENT_PX + (MAX_INDENT_PX - CENTER_INDENT_PX) * Math.pow(rowT, 0.85);
+          const rowLeft = g.songKey === selectedKey && row.classList.contains('is-selected')
+            ? clientWidth * SELECTED_DIFF_LEFT_FRACTION
+            : diffBaseShrinkPx + rowIndent;
+          const rowLeftPx = Math.round(rowLeft);
+          const rowLeftStr = `${rowLeftPx}px`;
+          const rowWidthStr = `calc(100% - ${rowLeftPx}px)`;
+          if (row.style.marginLeft !== rowLeftStr) row.style.marginLeft = rowLeftStr;
+          if (row.style.marginRight !== '0px') row.style.marginRight = '0px';
+          if (row.style.width !== rowWidthStr) row.style.width = rowWidthStr;
+        });
+      }
     }
 
     const thumb = scrollThumbRef.current;
@@ -806,9 +905,9 @@ export function SongSelectCarousel({
       if (rawP === 1) scrollGlideRef.current = null;
     }
 
-    updateTaper();
+    updateTaper(now);
 
-    if (scrollGlideRef.current) {
+    if (scrollGlideRef.current || bannerAnimations.current.size > 0) {
       motionRaf.current = requestAnimationFrame(tickMotion);
     }
   };
@@ -826,10 +925,10 @@ export function SongSelectCarousel({
 
     const handleResize = () => {
       scrollGlideRef.current = null;
-      bannerAnimations.current.forEach((animation) => animation.cancel());
+      bannerAnimations.current.clear();
       const cur = containerRef?.current;
       if (cur) {
-        syncDiffBase(cur);
+        syncDiffBase();
         measureCenters();
       }
       scheduleMotion();
@@ -855,7 +954,7 @@ export function SongSelectCarousel({
         motionRaf.current = 0;
       }
       scrollGlideRef.current = null;
-      bannerAnimations.current.forEach((animation) => animation.cancel());
+      bannerAnimations.current.clear();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [containerRef]);
@@ -871,7 +970,7 @@ export function SongSelectCarousel({
       if (!itemEls.current.has(key)) renderedCardLeftPx.current.delete(key);
     }
 
-    syncDiffBase(container);
+    syncDiffBase();
     measureCenters();
 
     const now = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -882,76 +981,37 @@ export function SongSelectCarousel({
 
     const prevKey = prevSelectedKeyRef.current;
     if (prevKey !== selectedGroupKey) {
-      const card = selectedGroupKey
-        ? (itemEls.current.get(selectedGroupKey)?.firstElementChild as HTMLElement | null)
-        : null;
-      const art = card?.querySelector<HTMLElement>('.lazer-carousel-card-art') ?? null;
+      const animatedKeys = [prevKey, selectedGroupKey].filter(
+        (key, index, keys): key is string => Boolean(key) && keys.indexOf(key) === index,
+      );
+      bannerAnimations.current.clear();
 
-      // Remaining inset if this card already has a reveal in flight (rapid
-      // re-selection between rAF frames): start from the painted edge
-      // instead of snapping back to the full unselected inset. Measured
-      // before the tracked animations are cancelled below.
-      const inFlightInset = (el: HTMLElement | null): number => {
-        if (!el) return 0;
-        for (const a of el.getAnimations()) {
-          const ct = a.currentTime;
-          if (a.playState !== 'running' || typeof ct !== 'number') continue;
-          const from = (a.effect as KeyframeEffect | null)?.getKeyframes?.()[0] as Keyframe | undefined;
-          const m = typeof from?.clipPath === 'string'
-            ? from.clipPath.match(/inset\([^)]*?([\d.]+)px\s*\)/)
-            : null;
-          if (m) {
-            const p = Math.min(1, ct / GLIDE_DURATION_MS);
-            return parseFloat(m[1] ?? '0') * (1 - easeOutQuint(p));
+      if (hasInitializedRef.current && !reducedMotion) {
+        // Seed every changed banner from its actual current layout margin. The
+        // rAF motion loop owns margin-left from this point onward, so React's
+        // reflow and the taper calculation cannot snap over the animation.
+        for (const key of animatedKeys) {
+          const shell = itemEls.current.get(key)?.firstElementChild as HTMLElement | null;
+          if (!shell) continue;
+          const measuredShellLeft = Number.parseFloat(getComputedStyle(shell).marginLeft);
+          const trackedLeft = renderedCardLeftPx.current.get(key);
+          const measuredLeft = Number.isFinite(measuredShellLeft)
+            ? measuredShellLeft + (key === prevKey ? 36 : 0)
+            : undefined;
+          const fromLeft = measuredLeft ?? trackedLeft;
+          if (fromLeft !== undefined) {
+            bannerAnimations.current.set(key, { from: fromLeft, startedAt: now });
           }
         }
-        return 0;
-      };
-      const flyingInset = inFlightInset(art);
 
-      bannerAnimations.current.forEach((a) => a.cancel());
-      bannerAnimations.current = [];
-
-      const selectedShrinkPx = Math.round(container.clientWidth * SELECTED_BANNER_LEFT_FRACTION);
-      const oldLeft = selectedGroupKey ? renderedCardLeftPx.current.get(selectedGroupKey) : undefined;
-      const maxInset = Math.round(
-        container.clientWidth * (BANNER_LEFT_FRACTION - SELECTED_BANNER_LEFT_FRACTION),
-      ) + MAX_INDENT_PX;
-      const rawInset = flyingInset > 0
-        ? flyingInset
-        : oldLeft === undefined ? 0 : oldLeft - selectedShrinkPx;
-      const inset = Math.min(Math.max(rawInset, 0), maxInset);
-
-      // Warm the slimcover decode before animating so the first clip frame
-      // doesn't block on image decode at the expanded size.
-      const coverUrl = groupsRef.current.find((g) => g.songKey === selectedGroupKey)?.coverUrl;
-      if (coverUrl && typeof Image !== 'undefined') {
-        const im = new Image();
-        im.referrerPolicy = 'no-referrer';
-        im.src = coverUrl;
-        void im.decode?.().catch(() => undefined);
-      }
-
-      if (hasInitializedRef.current && !reducedMotion && card && inset > 0) {
-        const timing = { duration: GLIDE_DURATION_MS, easing: `cubic-bezier(${LAZER_EASE_OUT_QUINT.join(',')})` };
-        const track = (anim: Animation) => {
-          anim.onfinish = () => {
-            bannerAnimations.current = bannerAnimations.current.filter((x) => x !== anim);
-          };
-          bannerAnimations.current.push(anim);
-        };
-        if (art && typeof art.animate === 'function') {
-          track(art.animate([
-            { clipPath: `inset(0 0 0 ${inset}px round 3px 0 0 3px)` },
-            { clipPath: 'inset(0 0 0 0 round 3px 0 0 3px)' },
-          ], timing));
-        }
-        const labelShift = Math.min(inset, 56);
-        for (const element of card.querySelectorAll('.lazer-carousel-card-label, .lazer-carousel-card-accent')) {
-          track(element.animate([
-            { transform: `translateX(${labelShift}px)` },
-            { transform: 'translateX(0)' },
-          ], timing));
+        // Warm the slimcover decode before animating so the first clip frame
+        // doesn't block on image decode at the expanded size.
+        const coverUrl = groupsRef.current.find((g) => g.songKey === selectedGroupKey)?.coverUrl;
+        if (coverUrl && typeof Image !== 'undefined') {
+          const im = new Image();
+          im.referrerPolicy = 'no-referrer';
+          im.src = coverUrl;
+          void im.decode?.().catch(() => undefined);
         }
       }
     }
@@ -990,7 +1050,7 @@ export function SongSelectCarousel({
     }
     setListReady(groupsRef.current.length > 0);
 
-    if (scrollGlideRef.current) {
+    if (scrollGlideRef.current || bannerAnimations.current.size > 0) {
       scheduleMotion();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1083,9 +1143,14 @@ export function SongSelectCarousel({
           ? 0
           : CENTER_INDENT_PX + Math.min(Math.abs(groupIndex - focusIndex), 5) * 4;
         const prevRenderedLeft = renderedCardLeftPx.current.get(group.songKey);
-        const fallbackIndentPx = isGroupActive
-          ? (prevRenderedLeft !== undefined ? `${prevRenderedLeft}px` : '4%')
-          : `calc(16.5% + ${fallbackTaperPx}px)`;
+        // Keep React's commit at the last painted margin. The motion loop will
+        // take over after layout and interpolate from that exact position;
+        // recalculating the fallback here would make deselection snap first.
+        const fallbackIndentPx = prevRenderedLeft !== undefined
+          ? `${prevRenderedLeft}px`
+          : isGroupActive
+            ? '4%'
+            : `calc(16.5% + ${fallbackTaperPx}px)`;
         const fallbackExtendRightPx = isGroupActive ? SELECTED_RIGHT_EXTEND_PX : UNSELECTED_RIGHT_OVERLAP_PX;
         const prevGroupKey = groupIndex > 0 ? (songGroups[groupIndex - 1]?.songKey ?? null) : null;
         const fallbackBelowExpanded = prevGroupKey !== null && prevGroupKey === expandedSongKey && prevGroupKey !== group.songKey;
@@ -1100,7 +1165,6 @@ export function SongSelectCarousel({
             isFavorite={favoriteSet.has(group.songKey)}
             selectedMapId={isExpanded ? selectedMapId : undefined}
             fallbackIndentPx={fallbackIndentPx}
-            fallbackDiffsIndentPx="4%"
             fallbackExtendRightPx={fallbackExtendRightPx}
             fallbackMarginTopPx={fallbackMarginTopPx}
             onSelectGroup={onSelectGroup}

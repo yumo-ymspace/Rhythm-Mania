@@ -1,20 +1,20 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
- * You may modify and use this file for non-competing purposes, provided
+ * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 /*
  * osu!lazer-accurate osu!mania strain difficulty.
  * Ports ppy/osu ManiaDifficultyCalculator plus the mania Strain skill
  * (also mirrored by kionell/osu-mania-stable and osu-classes, MIT) onto
- * the native RhythmMania note model so star ratings need no external
+ * the native Rhythm Mania note model so star ratings need no external
  * dependency:
  * - objects ordered by the framework depth-limited quicksort on
  *   bankers-rounded start time (identical tie order to lazer ports)

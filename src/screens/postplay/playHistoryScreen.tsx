@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
  * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -499,7 +499,7 @@ export default function PlayHistoryScreen({
 
   const handleExportAll = () => {
     if (filteredHistory.length === 0) return;
-    downloadReplayExport(filteredHistory, `RhythmMania_History_${new Date().toISOString().slice(0, 10)}`, { beatmaps: allBeatmaps });
+    downloadReplayExport(filteredHistory, `Rhythm-Mania_History_${new Date().toISOString().slice(0, 10)}`, { beatmaps: allBeatmaps });
   };
 
   const handleSelectRandom = () => {

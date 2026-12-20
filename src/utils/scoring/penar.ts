@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
  * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import type { PenarBreakdown } from '../../types';
@@ -50,7 +50,7 @@ export const PENAR_VERSION = 'penar-mania-1';
 /** Lazer mania PP accuracy weights, from ppy/osu
  * ManiaPerformanceCalculator.calculateCustomAccuracy:
  *   (Perfect*320 + Great*300 + Good*200 + Ok*100 + Meh*50) / (totalHits*320)
- * RhythmMania judgement mapping (6 tiers to 6 tiers, top-for-top):
+ * Rhythm Mania judgement mapping (6 tiers to 6 tiers, top-for-top):
  *   perfect->Perfect (320), great->Great (300), good->Good (200),
  *   ok->Ok (100), meh->Meh (50), miss->Miss (0).
  * This is intentionally separate from the gameplay score/accuracy weights in

@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
- * You may modify and use this file for non-competing purposes, provided
+ * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -172,7 +172,7 @@ export default function SmallScreenGate() {
               Your screen is too small
             </h2>
             <p id="small-screen-gate-desc" className="mt-1.5 text-[13px] leading-snug text-white/65">
-              RhythmMania needs at least {SMALL_SCREEN_MIN_WIDTH} × {SMALL_SCREEN_MIN_HEIGHT} to lay out
+              Rhythm Mania needs at least {SMALL_SCREEN_MIN_WIDTH} × {SMALL_SCREEN_MIN_HEIGHT} to lay out
               correctly. Your current size is {size.width} × {size.height}. Go fullscreen, switch to the
               mobile site, or continue with a hindered experience.
             </p>

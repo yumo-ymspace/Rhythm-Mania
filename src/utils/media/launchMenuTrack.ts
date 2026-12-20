@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
- * You may modify and use this file for non-competing purposes, provided
+ * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import type { Beatmap } from '../../types';
@@ -15,10 +15,12 @@ import { storageManager } from '../storage/storageManager';
 import { unpackBeatmap } from '../beatmaps/unpackHelper';
 
 export interface PreparedLaunchTrack {
-  /** Installed-song beatmap id, or null for the bundled fallback track. */
+  /** Installed-song beatmap id, or null when the startup map could not be prepared. */
   mapId: string | null;
-  /** Playable audio URL, or null to use the bundled fallback track. */
+  /** Playable audio URL from the installed startup beatmap. */
   src: string | null;
+  /** Extracted beatmap background URL for the loading-to-menu handoff. */
+  bgUrl: string | null;
 }
 
 /** Beatmapset whose audio is played when the boot start button is pressed. */
@@ -105,9 +107,8 @@ async function resolveLaunchAudioSrc(map: Beatmap): Promise<string | null> {
 /**
  * Resolve the once-per-session launch track and unpack its audio up front so
  * the song starts instantly when the loading screen's start button fires.
- * Uses the audio file from beatmapset 2153231 when it is installed;
- * otherwise resolves to the bundled `triangles.mp3` fallback track
- * (via `{ mapId: null, src: null }`) instead of rejecting.
+ * The launch audio always comes from beatmapset 2153231; there is no bundled
+ * audio fallback when that set cannot be prepared.
  */
 export async function prepareLaunchMenuTrack(
   maps: Beatmap[],
@@ -116,7 +117,7 @@ export async function prepareLaunchMenuTrack(
   void _rand;
   const pool = Array.isArray(maps) ? maps : [];
   const candidates = pool.filter(isLaunchMenuSetMap);
-  if (candidates.length === 0) return { mapId: null, src: null };
+  if (candidates.length === 0) return { mapId: null, src: null, bgUrl: null };
   const ordered = [
     ...candidates.filter(hasReadyLaunchAudio),
     ...candidates.filter((map) => !hasReadyLaunchAudio(map)),
@@ -126,7 +127,17 @@ export async function prepareLaunchMenuTrack(
     try {
       const src = await resolveLaunchAudioSrc(picked);
       if (!src) continue;
-      return { mapId: picked.id, src };
+      let bgUrl: string | null = null;
+      try {
+        await unpackBeatmap(picked, false, { backgroundOnly: true });
+        bgUrl = storageManager.lruMediaCache.get(picked.id)?.bgUrl || null;
+      } catch (err) {
+        console.warn(
+          'Launch track background unpack failed, continuing without art:',
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+      return { mapId: picked.id, src, bgUrl };
     } catch (err) {
       console.warn(
         'Launch track unpack failed, falling back:',
@@ -135,5 +146,5 @@ export async function prepareLaunchMenuTrack(
       continue;
     }
   }
-  return { mapId: null, src: null };
+  return { mapId: null, src: null, bgUrl: null };
 }

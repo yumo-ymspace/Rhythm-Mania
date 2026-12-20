@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
  * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -29,6 +29,9 @@ interface SettingsPaneProps {
   query: string;
   onQueryChange: (v: string) => void;
   onClose: () => void;
+  onNotification?: ((title: string, detail: string) => string | void) | undefined;
+  onUpdateNotification?: ((id: string, title: string, detail: string) => void) | undefined;
+  onErrorNotification?: ((detail: string) => void) | undefined;
   shaking: boolean;
   settings: GameSettings;
   update: (patch: Partial<GameSettings>) => void;
@@ -44,6 +47,9 @@ export default function SettingsPane({
   query,
   onQueryChange,
   onClose,
+  onNotification,
+  onUpdateNotification,
+  onErrorNotification,
   shaking,
   settings,
   update,
@@ -211,13 +217,17 @@ export default function SettingsPane({
         />
       );
     } else if (row.control.kind === 'custom') {
-      controlNode = row.control.render({
+        controlNode = row.control.render({
         settings,
         update,
         resetRow,
         isChanged,
         openWizard,
+        onNotification,
+        onUpdateNotification,
+        onErrorNotification,
       });
+
 
        if (row.id === 'keyBindings') {
         return <div key={row.id} className="w-full">{controlNode}</div>;
@@ -336,7 +346,7 @@ export default function SettingsPane({
       <div className="-mx-5 px-5 pt-5 pb-3 bg-[#26252d] flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-[28px] leading-none font-sans font-semibold text-white">settings</h1>
-          <p className="text-xs text-[#a3a3c2] font-sans mt-1.5">change the way RhythmMania behaves</p>
+          <p className="text-xs text-[#a3a3c2] font-sans mt-1.5">change the way Rhythm Mania behaves</p>
         </div>
         <button
           onClick={onClose}

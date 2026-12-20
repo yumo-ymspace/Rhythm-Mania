@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
  * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 /**
@@ -68,6 +68,8 @@ class PreviewPlayer {
 
   private audio: HTMLAudioElement | null = null;
   private src: string | null = null;
+  /** Last preview identity retained while gameplay temporarily owns audio. */
+  private parkedSrc: string | null = null;
   private previewStartSec = 0;
   private targetVolume = 0;
   private fadeTimer: number | null = null;
@@ -382,6 +384,7 @@ class PreviewPlayer {
     this.stopFadingSource();
     const target = clampPreviewVolume(volume);
     this.targetVolume = target;
+    this.parkedSrc = src;
     this.frozenTime = null;
     this.frozenDuration = null;
 
@@ -419,7 +422,7 @@ class PreviewPlayer {
 
   /** Src of the current preview track (buffered or fallback), if any. */
   public getCurrentSrc(): string | null {
-    return this.bufferedSrc ?? this.src;
+    return this.bufferedSrc ?? this.src ?? this.parkedSrc;
   }
 
   /** Whether a preview track is currently audible (buffered or fallback). */
@@ -579,7 +582,11 @@ class PreviewPlayer {
 
   /** Fade out and release the current preview (freezes the readout for pause display). */
   public stop(): void {
+    const pausedSrc = this.getCurrentSrc();
     this.freezePosition();
+    if (pausedSrc && this.frozenTime !== null) {
+      this.pendingOffsets.set(pausedSrc, this.frozenTime);
+    }
     const a = this.audio;
     if (this.bufferedSource) {
       this.stopBuffered(true);
@@ -599,9 +606,14 @@ class PreviewPlayer {
     });
   }
 
-  /** Stop synchronously before handing audio focus to gameplay (freezes the readout). */
+  /** Stop synchronously before handing audio focus to gameplay while retaining resume position. */
   public stopImmediately(): void {
+    const pausedSrc = this.getCurrentSrc();
     this.freezePosition();
+    if (pausedSrc && this.frozenTime !== null) {
+      this.pendingOffsets.set(pausedSrc, this.frozenTime);
+    }
+    if (pausedSrc) this.parkedSrc = pausedSrc;
     const a = this.audio;
     this.clearFade();
     this.stopFadingSource();

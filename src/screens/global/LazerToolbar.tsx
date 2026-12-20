@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
  * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -87,6 +87,14 @@ export const ToolbarTooltip: React.FC<ToolbarTooltipProps> = ({ data, anchorRect
   );
 };
 
+export interface LazerNotification {
+  id: string;
+  title: string;
+  detail: string;
+  time: string;
+  read?: boolean;
+}
+
 export interface LazerToolbarProps {
   visible?: boolean;
   onOpenSettings?: () => void;
@@ -99,6 +107,9 @@ export interface LazerToolbarProps {
   localDisplayName?: string | undefined;
   avatarUrl?: string;
   className?: string;
+  notifications?: LazerNotification[];
+  onDismissNotification?: (id: string) => void;
+  onClearNotifications?: () => void;
 }
 
 const SESSION_START_TIME = Date.now();
@@ -115,15 +126,15 @@ export const LazerToolbar: React.FC<LazerToolbarProps> = ({
   localDisplayName,
   avatarUrl = '/avatars/preset_01.png',
   className = '',
+  notifications = [],
+  onDismissNotification,
+  onClearNotifications,
 }) => {
   const [tooltip, setTooltip] = useState<{ data: LazerTooltipData; rect: DOMRect } | null>(null);
   const [currentTime, setCurrentTime] = useState('');
   const [runningTime, setRunningTime] = useState('00:00:00');
-  const [notificationCount, setNotificationCount] = useState<number>(0);
+  const notificationCount = notifications.filter((n) => !n.read).length;
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
-  // Notifications are populated at runtime by real events (e.g. coming-soon toasts pushed
-  // via pushNotification). No fake/seed items are pre-loaded.
-  const [notifications, setNotifications] = useState<Array<{ id: string; title: string; detail: string; time: string; read?: boolean }>>([]);
   const notifRef = useRef<HTMLDivElement | null>(null);
   // Keep the toolbar above the listing panel for the full exit animation so
   // the panel slides back up underneath the toolbar (mirroring the enter
@@ -220,16 +231,11 @@ export const LazerToolbar: React.FC<LazerToolbarProps> = ({
 
   const handleDismissNotification = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    setNotifications((prev) => {
-      const updated = prev.filter((n) => n.id !== id);
-      setNotificationCount(updated.filter((n) => !n.read).length);
-      return updated;
-    });
+    onDismissNotification?.(id);
   };
 
   const handleClearAllNotifications = () => {
-    setNotifications([]);
-    setNotificationCount(0);
+    onClearNotifications?.();
   };
 
   // Keyboard shortcut listener for F6 (now playing) and Ctrl+B (listing).
@@ -287,7 +293,7 @@ export const LazerToolbar: React.FC<LazerToolbarProps> = ({
       className={`lazer-toolbar ${visible ? 'is-visible' : 'is-hidden'} ${isListingOpen || isListingElevated ? 'is-above-listing' : ''} ${className}`}
       data-lazer-toolbar=""
       role="banner"
-      aria-label="RhythmMania top toolbar"
+      aria-label="Rhythm Mania top toolbar"
     >
       {/* Left Section: Settings, Home */}
       <div className="lazer-toolbar-section lazer-toolbar-left">

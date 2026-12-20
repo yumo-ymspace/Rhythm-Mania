@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
- * You may modify and use this file for non-competing purposes, provided
+ * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import { type Beatmap, type GameSettings, type PlayHistoryRecord, type ReplayExportDeviceInfo, type ReplayFrame, type RmrRecord, type ScoreState } from '../../types';
@@ -20,9 +20,9 @@ import {
   collectClientInfo,
   computeBeatmapHash,
   findMatchingBeatmap,
-  getRecordRhythmmaniaIdentity,
+  getRecordRhythmManiaIdentity,
   normalizeBeatmapStatus,
-  parseRhythmmaniaId,
+  parseRhythmManiaId,
   resolveRecordUsername,
   sanitizeReplayClientInfo,
 } from './replayManager.ts';
@@ -178,34 +178,35 @@ function sanitizeRmrRecordV4(
     return { record: null, reason: `${playId}: online records must use positive beatmapID/beatmapsetID.` };
   }
 
-  const parsedRhythmmaniaId = parseRhythmmaniaId(raw.rhythmmaniaID);
+  const rawRhythmManiaID = typeof raw.rhythmManiaID === 'string' ? raw.rhythmManiaID : undefined;
+  const parsedRhythmManiaId = parseRhythmManiaId(rawRhythmManiaID);
   let checksum: string | undefined;
-  let rhythmmaniaID: string;
+  let rhythmManiaID: string;
   let beatmapHash = '';
   if (isLocal) {
-    if (raw.rhythmmaniaID !== 'rm_local') {
-      return { record: null, reason: `${playId}: local records must use rhythmmaniaID "rm_local".` };
+    if (rawRhythmManiaID !== 'rm_local') {
+      return { record: null, reason: `${playId}: local records must use rhythmManiaID "rm_local".` };
     }
-    rhythmmaniaID = 'rm_local';
+    rhythmManiaID = 'rm_local';
     beatmapHash = sanitizeIdString(raw.beatmapHash, 128);
     if (!/^(fnv|meta)_[0-9a-f]{16}$/i.test(beatmapHash)) {
       return { record: null, reason: `${playId}: local records need a fnv_/meta_ beatmapHash.` };
     }
   } else {
-    if (parsedRhythmmaniaId === null || parsedRhythmmaniaId === 'rm_local') {
-      return { record: null, reason: `${playId}: invalid rhythmmaniaID.` };
+    if (parsedRhythmManiaId === null || parsedRhythmManiaId === 'rm_local') {
+      return { record: null, reason: `${playId}: invalid rhythmManiaID.` };
     }
-    if (parsedRhythmmaniaId.beatmapID !== beatmapID || parsedRhythmmaniaId.beatmapsetID !== beatmapsetID) {
-      return { record: null, reason: `${playId}: rhythmmaniaID does not match beatmapID/beatmapsetID.` };
+    if (parsedRhythmManiaId.beatmapID !== beatmapID || parsedRhythmManiaId.beatmapsetID !== beatmapsetID) {
+      return { record: null, reason: `${playId}: rhythmManiaID does not match beatmapID/beatmapsetID.` };
     }
-    checksum = parsedRhythmmaniaId.checksum;
+    checksum = parsedRhythmManiaId.checksum;
     if (checksumAlgorithm === 'md5' && checksum.length !== 32) {
-      return { record: null, reason: `${playId}: md5 rhythmmaniaID checksum must be 32 hex chars.` };
+      return { record: null, reason: `${playId}: md5 rhythmManiaID checksum must be 32 hex chars.` };
     }
     if (checksumAlgorithm === 'sha256' && checksum.length !== 64) {
-      return { record: null, reason: `${playId}: sha256 rhythmmaniaID checksum must be 64 hex chars.` };
+      return { record: null, reason: `${playId}: sha256 rhythmManiaID checksum must be 64 hex chars.` };
     }
-    rhythmmaniaID = `rm_${beatmapID}_${beatmapsetID}_${checksum}`;
+    rhythmManiaID = `rm_${beatmapID}_${beatmapsetID}_${checksum}`;
     if (typeof raw.beatmapHash === 'string' && raw.beatmapHash !== '') {
       return { record: null, reason: `${playId}: online records must use an empty beatmapHash.` };
     }
@@ -239,7 +240,7 @@ function sanitizeRmrRecordV4(
     }
   } else {
     matched = findMatchingBeatmap(
-      { beatmapID, beatmapsetID, rhythmmaniaID, keyCount },
+      { beatmapID, beatmapsetID, rhythmManiaID, keyCount },
       availableBeatmaps,
     );
   }
@@ -301,7 +302,7 @@ function sanitizeRmrRecordV4(
       beatmapStatus,
       beatmapID,
       beatmapsetID,
-      rhythmmaniaID,
+      rhythmManiaID,
       replaySource: 'imported',
       catalogSetId: isLocal ? null : (matched?.catalogSetId ?? `osuapi_${beatmapsetID}`),
       catalogMapId: isLocal ? null : (matched?.catalogMapId ?? internalBeatmapId),
@@ -325,7 +326,7 @@ function sanitizeRmrRecordV4(
 /** Convert one internal history record to its `.rmr` v4 file shape. */
 export function toRmrRecord(record: PlayHistoryRecord, availableBeatmaps: Beatmap[] = []): RmrRecord {
   const matched = availableBeatmaps.length > 0 ? findMatchingBeatmap(record, availableBeatmaps) : null;
-  const identity = getRecordRhythmmaniaIdentity(record, matched);
+  const identity = getRecordRhythmManiaIdentity(record, matched);
   const isLocal = identity.isLocal;
   const mods = record.mods ? [...record.mods] : [];
   const isNoFail = mods.some((mod) => mod.toUpperCase() === 'NF');
@@ -346,7 +347,7 @@ export function toRmrRecord(record: PlayHistoryRecord, availableBeatmaps: Beatma
     checksumAlgorithm: identity.checksumAlgorithm ?? record.checksumAlgorithm ?? 'md5',
     beatmapID: identity.beatmapID,
     beatmapsetID: identity.beatmapsetID,
-    rhythmmaniaID: identity.rhythmmaniaID,
+    rhythmManiaID: identity.rhythmManiaID,
     beatmapHash: localHash,
     holdRulesVersion: 3,
     keyCount: record.keyCount,
@@ -392,7 +393,7 @@ export function downloadReplayExport(
   const a = document.createElement('a');
   const safeBase = filenameBase.replace(/[^a-zA-Z0-9_\-\s]/g, '').trim().slice(0, 60) || 'replay';
   a.href = url;
-  a.download = `rhythmmania-${safeBase}${RMR_EXTENSION}`;
+  a.download = `rhythm-mania-${safeBase}${RMR_EXTENSION}`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

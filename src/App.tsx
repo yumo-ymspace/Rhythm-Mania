@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
  * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
@@ -25,7 +25,7 @@ import { storageManager } from './utils/storage/storageManager';
 import { parseBeatmap } from './utils/beatmaps/beatmapParser';
 import { preloadBeatmapBackgrounds, unpackBeatmap } from './utils/beatmaps/unpackHelper';
 import { sanitizeSettings, sanitizeHistoryRecord, sanitizeCssUrl, MAX_COMPRESSED_SIZE_BYTES, validateZipLimits, createZipExtractionBudget, decodeBoundedUtf8 } from './utils/ui-support/securityLimits';
-import { createPlayHistoryRecord, migrateAndNormalizeBeatmaps, computeBeatmapHash, findMatchingBeatmap, getBeatmapRhythmmaniaIdentity, getRecordRhythmmaniaIdentity, normalizeBeatmapStatus, persistPlayHistory, PLAY_HISTORY_STORAGE_KEY } from './utils/replays/replayManager';
+import { createPlayHistoryRecord, migrateAndNormalizeBeatmaps, computeBeatmapHash, findMatchingBeatmap, getBeatmapRhythmManiaIdentity, getRecordRhythmManiaIdentity, normalizeBeatmapStatus, persistPlayHistory, PLAY_HISTORY_STORAGE_KEY } from './utils/replays/replayManager';
 import { LAZER_HOLD_RULES_VERSION } from './gameplay/mania/ruleset/holdNote';
 import { applyBeatmapMods } from './gameplay/mania/ruleset/beatmapMods';
 import { extractZipEntry } from './utils/beatmaps/zipResolver';
@@ -40,7 +40,7 @@ import {
 import { FullscreenManager } from './utils/media/fullscreenManager';
 import { previewPlayer } from './audio/previewPlayer';
 import { playClickSound } from './audio/menuSounds';
-import { MENU_FALLBACK_TRACK, menuMusic, warmMenuMusic } from './audio/menuMusic';
+import { menuMusic, warmMenuMusic } from './audio/menuMusic';
 import type { PreparedLaunchTrack } from './utils/media/launchMenuTrack';
 import { findLaunchMenuTrackMap } from './utils/media/launchMenuTrack';
 import LoadingScreen from './screens/boot/loadingScreen';
@@ -48,9 +48,10 @@ import { downloadBeatmapsetArchive, searchOsuBeatmapSetId } from './utils/beatma
 import { verifyRecordWithCatboy, type CatboyBeatmapLookup } from './utils/beatmaps/catboyIdLookup';
 import type { ReplayImportProgressEvent, ReplayImportResolutionResult } from './utils/replays/replayTransfer';
 import { applyCatalogRestamp, deriveSourceSetId, planCatalogRestamps, type RestampableMap } from './utils/beatmaps/catalogRescan';
+import { convertCatalogMapToLocal, type CatalogUpdateCandidate } from './utils/beatmaps/catalogUpdates';
 import { resolveSkinTheme } from './gameplay/mania/playfield/skins/skinTheme';
 import { cssColorToHex, parseCssColor } from './gameplay/mania/playfield/helpers/cssColor';
-import { applyLazerChrome, LazerDebugSmoke, LazerToolbar, NowPlayingPanel, TriangleField, updateRmUnit } from './screens/global/index';
+import { applyLazerChrome, ComingSoonNotificationStack, LazerDebugSmoke, LazerToolbar, NowPlayingPanel, TriangleField, updateRmUnit, type LazerNotification, useComingSoonToasts } from './screens/global/index';
 import { canUseNowPlaying, clampSeekTarget, pickAdjacentIndex, resolveNowPlayingDisplayTrack, resolveNowPlayingTrack, resolvePreviewMenuHandoff, shouldRestartTrack, type NowPlayingTrack, type PreviewMenuHandoff } from './utils/media/nowPlaying';
 import type { LazerMenuPhase } from './screens/menu/mainMenu';
 import GlobalFpsOverlay from './screens/global/globalFpsOverlay';
@@ -118,12 +119,17 @@ export default function App() {
   const initialRoute = resolveRoute(typeof window !== 'undefined' ? window.location.pathname : '/');
   const [currentScreen, setCurrentScreen] = useState<GameScreen>(initialRoute.screen);
   const [selectedBeatmap, setSelectedBeatmap] = useState<Beatmap | null>(null);
+  const customMapsRef = useRef<Beatmap[]>([]);
   const currentScreenRef = useRef<GameScreen>(initialRoute.screen);
   currentScreenRef.current = currentScreen;
   /** Latest Song Select preview identity, for the menu handoff capture. */
   const previewSnapshotRef = useRef<{ id: string; audioUrl?: string | undefined } | null>(null);
   /** Preview adopted by the menu on Song Select -> menu, consumed once. */
   const menuHandoffRef = useRef<PreviewMenuHandoff | null>(null);
+  /** Menu track transferred into Song Select, consumed after mounting. */
+  const [songSelectHandoff, setSongSelectHandoff] = useState<PreviewMenuHandoff | null>(null);
+  const [freshSongSelectEntry, setFreshSongSelectEntry] = useState(false);
+  const songSelectVisitRef = useRef(false);
   const previewPausedRef = useRef(false);
   const capturePreviewHandoff = useCallback(() => {
     if (menuHandoffRef.current) return;
@@ -157,15 +163,43 @@ export default function App() {
     // Leaving Song Select for the menu: capture the live preview before
     // Song Select unmounts and stops it, so the menu can adopt the track.
     if (screen === 'menu' && currentScreenRef.current === 'select') capturePreviewHandoff();
-    // Entering Song Select takes over audio: drop any stale handoff and let
-    // the preview own Now Playing (menu track identity is re-adopted on exit).
-    if (screen === 'select') menuHandoffRef.current = null;
+    // Entering Song Select transfers the current menu track into the preview
+    // player at its live position. A later effect completes the async media
+    // handoff after the Song Select map list is mounted.
+    if (screen === 'select') {
+      const returningFromGameplay = currentScreenRef.current === 'play';
+      const isFirstSongSelectEntry = !songSelectVisitRef.current;
+      songSelectVisitRef.current = true;
+      menuHandoffRef.current = null;
+      if (returningFromGameplay) {
+        // Gameplay temporarily owns the audio clock. The preview player kept
+        // its parked source and pending offset, so let Song Select restore it
+        // instead of handing over the unrelated parked menu track.
+        setSongSelectHandoff(null);
+        setFreshSongSelectEntry(false);
+        setShowSettings(false);
+        setShowFindBeatmapOverlay(false);
+        navigateToPath('/select');
+        return;
+      }
+      const src = menuMusic.getCurrentSrc();
+      const mapId = menuChoiceRef.current.mapId;
+      const selectedMenuMap = mapId ? customMapsRef.current.find((map) => map.id === mapId) : null;
+      if (!isFirstSongSelectEntry && src && mapId && selectedMenuMap) {
+        setSongSelectHandoff({
+          mapId,
+          src,
+          positionSec: menuMusic.getCurrentTime(),
+          wasPlaying: menuMusic.isPlaying(),
+        });
+      } else {
+        setSongSelectHandoff(null);
+      }
+    }
     // Overlay state is not URL-backed. Clear it before every route change so
     // a menu overlay cannot travel over gameplay or another screen.
     setShowSettings(false);
     setShowFindBeatmapOverlay(false);
-    setIsNowPlayingOpen(false);
-    setIsNowPlayingHoverOpen(false);
     const href = screen === 'menu' ? '/' : `/${screen}`;
     navigateToPath(href);
   }, [navigateToPath, capturePreviewHandoff]);
@@ -196,8 +230,6 @@ export default function App() {
     // an unrelated screen.
     setShowSettings(false);
     setShowFindBeatmapOverlay(false);
-    setIsNowPlayingOpen(false);
-    setIsNowPlayingHoverOpen(false);
     if (isRemovedProfilePath(path) || isRemovedSettingsPath(path) || ((route.screen === 'play' || route.screen === 'results') && !selectedBeatmap)) {
       setCurrentScreen('menu');
       if (typeof window !== 'undefined' && window.location.pathname === path) {
@@ -248,6 +280,7 @@ export default function App() {
     document.addEventListener('click', handleClickSound, true);
     return () => document.removeEventListener('click', handleClickSound, true);
   }, []);
+  const { toasts: errorToasts, addToast: addErrorToast, handleClickDismiss: dismissErrorToast } = useComingSoonToasts();
   const [scoreState, setScoreState] = useState<ScoreState | null>(null);
   const [lastHitErrors, setLastHitErrors] = useState<number[] | null>(null);
   // Derived stats (UR, timing graph, per-column, progression) are session-only:
@@ -255,6 +288,7 @@ export default function App() {
   // when a stored history record is merely viewed.
   const [sessionStatsRecordId, setSessionStatsRecordId] = useState<string | null>(null);
   const [customMaps, setCustomMaps] = useState<Beatmap[]>([]);
+  customMapsRef.current = customMaps;
   const [settings, setSettings] = useState<GameSettings>(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -302,6 +336,10 @@ export default function App() {
   // a poll tick that refreshes progress while the panel is open.
   const [nowPlayingShuffle, setNowPlayingShuffle] = useState<boolean>(true);
   const [nowPlayingPreviewPaused, setNowPlayingPreviewPaused] = useState<boolean>(false);
+  const [nowPlayingPausedPosition, setNowPlayingPausedPosition] = useState<{
+    src: string;
+    seconds: number;
+  } | null>(null);
   const [nowPlayingTick, setNowPlayingTick] = useState<number>(0);
   // True from a switch click until the new track is actually audible.
   const [nowPlayingLoading, setNowPlayingLoading] = useState<boolean>(false);
@@ -315,7 +353,11 @@ export default function App() {
   // start buffered at the live position instead of via the slow fallback.
   useEffect(() => {
     const src = previewTrack?.audioUrl;
-    if (currentScreen === 'select' && src && src.startsWith('blob:')) void warmMenuMusic(src);
+    if (currentScreen !== 'select' || !src?.startsWith('blob:')) return;
+    // Song Select owns the audible preview once a chart has resolved. The
+    // menu player remains parked, preserving its position for a later handoff.
+    if (menuMusic.isPlaying()) menuMusic.stop();
+    void warmMenuMusic(src);
   }, [currentScreen, previewTrack]);
   // Explicit menu-music pause from the Now Playing bar (mirrors lazer
   // MusicController.UserPauseRequested): the menu effect must not auto-resume
@@ -323,15 +365,40 @@ export default function App() {
   const nowPlayingUserPausedRef = useRef(false);
   const lastMenuSrcRef = useRef<string | null>(null);
   const previewTrackIdRef = useRef<string | null>(null);
-  // Menu-track background art (blob URL) for the Now Playing panel. Parsed
-  // maps only carry raw filenames until unpacked, so art is resolved from
-  // the media cache after a background-only unpack.
+  // Menu-track background art (blob URL) for the Now Playing panel.
   const [menuTrackArt, setMenuTrackArt] = useState<{ id: string; url: string } | null>(null);
   const menuArtEnsuredRef = useRef<string | null>(null);
 
   // Performance history states
   const [playHistory, setPlayHistory] = useState<PlayHistoryRecord[]>([]);
   const [historyLimit, setHistoryLimit] = useState<number>(50);
+  const [notifications, setNotifications] = useState<LazerNotification[]>([]);
+  const dismissedNotificationIdsRef = useRef<Set<string>>(new Set());
+
+  const addNotification = useCallback((title: string, detail: string) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    setNotifications((prev) => [{ id, title, detail, time: 'just now' }, ...prev].slice(0, 50));
+    return id;
+  }, []);
+
+  const dismissNotification = useCallback((id: string) => {
+    dismissedNotificationIdsRef.current.add(id);
+    setNotifications((prev) => prev.filter((notification) => notification.id !== id));
+  }, []);
+
+  const clearNotifications = useCallback(() => {
+    setNotifications((prev) => {
+      for (const notification of prev) dismissedNotificationIdsRef.current.add(notification.id);
+      return [];
+    });
+  }, []);
+
+  const updateNotification = useCallback((id: string, title: string, detail: string) => {
+    if (dismissedNotificationIdsRef.current.has(id)) return;
+    setNotifications((prev) => prev.map((notification) => notification.id === id
+      ? { ...notification, title, detail, time: 'just now', read: false }
+      : notification));
+  }, []);
 
   useLayoutEffect(() => {
     if (typeof document !== 'undefined') {
@@ -359,9 +426,10 @@ export default function App() {
   // True once the IndexedDB/legacy map load settles, so launch menu music can
   // resolve the beatmapset-2153231 track against the real installed-song pool.
   const [mapsReady, setMapsReady] = useState(false);
-  // Launch menu music: the loading screen's start button plays the audio file
-  // from beatmapset 2153231 when it is installed, otherwise the bundled
-  // `triangles.mp3` fallback track, and starts it audibly.
+  // The loading screen waits for the bundled Triangles beatmapset to finish
+  // checking/downloading before it resolves the startup audio.
+  const [startupMapReady, setStartupMapReady] = useState(false);
+  // Launch menu music starts from the audio extracted from beatmapset 2153231.
   // Returning to the menu resumes the resolved track.
   const menuChoiceRef = useRef<{ rolled: boolean; mapId: string | null }>({ rolled: false, mapId: null });
   const menuMusicGenRef = useRef(0);
@@ -378,11 +446,13 @@ export default function App() {
   // so the launch song starts audibly at once. The curtain lifts later via
   // handleBootEntered once the farewell sequence finishes.
   const handleBootStartPressed = useCallback((track: PreparedLaunchTrack) => {
-    menuChoiceRef.current = { rolled: true, mapId: track.mapId };
-    menuMusic.play(
-      track.src ?? MENU_FALLBACK_TRACK,
-      launchMusicLevel(settings),
-    );
+    menuChoiceRef.current = { rolled: Boolean(track.mapId), mapId: track.mapId };
+    if (!track.src || !track.mapId) return;
+    if (track.mapId && track.bgUrl) {
+      menuArtEnsuredRef.current = track.mapId;
+      setMenuTrackArt({ id: track.mapId, url: track.bgUrl });
+    }
+    menuMusic.play(track.src, launchMusicLevel(settings));
   }, [settings]);
 
   const handleBootEntered = useCallback(() => {
@@ -424,7 +494,6 @@ export default function App() {
   // Playing random-start.
   const ensureMenuTrackArt = useCallback(async (map: Beatmap) => {
     if (menuArtEnsuredRef.current === map.id) return;
-    menuArtEnsuredRef.current = map.id;
     try {
       await unpackBeatmap(map, false, { backgroundOnly: true });
     } catch {
@@ -432,6 +501,7 @@ export default function App() {
     }
     if (menuChoiceRef.current.mapId !== map.id) return;
     const url = storageManager.lruMediaCache.get(map.id)?.bgUrl || '';
+    if (url) menuArtEnsuredRef.current = map.id;
     setMenuTrackArt({ id: map.id, url });
   }, []);
 
@@ -453,14 +523,14 @@ export default function App() {
         if (handoff) menuMusic.playAt(src, volume, handoff.positionSec);
         else menuMusic.play(src, volume);
       } else {
-        menuMusic.play(MENU_FALLBACK_TRACK, volume);
+        menuMusic.stop();
       }
       void ensureMenuTrackArt(map);
-    } catch (err) {
-      console.warn('Menu music track unpack failed, falling back:', err instanceof Error ? err.message : String(err));
-      if (menuMusicGenRef.current !== generation) return;
-      menuMusic.play(MENU_FALLBACK_TRACK, volume);
-    }
+      } catch (err) {
+        console.warn('Menu music track unpack failed:', err instanceof Error ? err.message : String(err));
+        if (menuMusicGenRef.current !== generation) return;
+        menuMusic.stop();
+      }
   }, [ensureMenuTrackArt]);
 
   // Browser back/forward bypasses navigateScreen: capture the preview on
@@ -479,7 +549,12 @@ export default function App() {
       menuMusic.stop();
       return;
     }
-    if (currentScreen !== 'menu') {
+    if (currentScreen === 'select') {
+      menuMusicGenRef.current++;
+      menuMusic.stop();
+      return;
+    }
+    if (currentScreen === 'play') {
       menuMusicGenRef.current++;
       menuMusic.stop();
       return;
@@ -522,7 +597,7 @@ export default function App() {
       const picked = findLaunchMenuTrackMap(customMaps);
       if (!picked) {
         menuChoiceRef.current.mapId = null;
-        menuMusic.play(MENU_FALLBACK_TRACK, volume);
+        menuMusic.stop();
         return;
       }
       menuChoiceRef.current.mapId = picked.id;
@@ -546,12 +621,12 @@ export default function App() {
     if (menuMusic.isPlaying()) return;
     const chosenId = menuChoiceRef.current.mapId;
     if (!chosenId) {
-      menuMusic.play(MENU_FALLBACK_TRACK, volume);
+      menuMusic.stop();
       return;
     }
     const chosen = customMaps.find(m => m.id === chosenId);
     if (!chosen) {
-      menuMusic.play(MENU_FALLBACK_TRACK, volume);
+      menuMusic.stop();
       return;
     }
     const generation = ++menuMusicGenRef.current;
@@ -562,7 +637,10 @@ export default function App() {
   // Leaving Song Select clears an explicit preview pause; only gameplay
   // forces the panel closed — it can be shown on every other screen.
   useEffect(() => {
-    if (currentScreen !== 'select') setNowPlayingPreviewPaused(false);
+    if (currentScreen !== 'select') {
+      setNowPlayingPreviewPaused(false);
+      setNowPlayingPausedPosition(null);
+    }
     if (currentScreen === 'play') {
       setIsNowPlayingOpen(false);
       setIsNowPlayingHoverOpen(false);
@@ -663,6 +741,7 @@ export default function App() {
     if (previewTrackIdRef.current !== id) {
       previewTrackIdRef.current = id;
       setNowPlayingPreviewPaused(false);
+      setNowPlayingPausedPosition(null);
     }
     setPreviewTrack(track);
   }, []);
@@ -712,7 +791,10 @@ export default function App() {
   const nowPlayingPlayer = nowPlayingOwner === 'preview' ? previewPlayer : menuMusic;
   const nowPlayingIsPlaying = nowPlayingOwner ? nowPlayingPlayer.isPlaying() : false;
   const nowPlayingDuration = nowPlayingOwner ? nowPlayingPlayer.getDuration() : 0;
-  const nowPlayingPosition = nowPlayingOwner ? nowPlayingPlayer.getCurrentTime() : 0;
+  const liveNowPlayingPosition = nowPlayingOwner ? nowPlayingPlayer.getCurrentTime() : 0;
+  const nowPlayingPosition = nowPlayingPausedPosition && nowPlayingTrack?.src === nowPlayingPausedPosition.src
+    ? nowPlayingPausedPosition.seconds
+    : liveNowPlayingPosition;
   // Song switches never flash an empty state: hold the last audible track.
   if (nowPlayingTrack) lastNowPlayingTrackRef.current = nowPlayingTrack;
   const nowPlayingDisplayTrack = resolveNowPlayingDisplayTrack({
@@ -755,7 +837,7 @@ export default function App() {
     nowPlayingUserPausedRef.current = false;
     if (customMaps.length === 0) {
       menuChoiceRef.current = { rolled: true, mapId: null };
-      menuMusic.play(MENU_FALLBACK_TRACK, launchMusicLevel(settings));
+      menuMusic.stop();
       return;
     }
     const pick = customMaps[Math.floor(Math.random() * customMaps.length)];
@@ -794,24 +876,45 @@ export default function App() {
       return;
     }
     if (nowPlayingTrack.kind === 'preview') {
-      // Pause stops audibly at once; resume clears the suppression flag and
-      // lets the Song Select preview effect restart the track (single path).
+      // Pause stops audibly at once and stores the current position. Resume
+      // the same source explicitly so it cannot fall back to the preview start.
       if (previewPlayer.isPlaying()) {
+        const seconds = previewPlayer.getCurrentTime();
         previewPlayer.stop();
+        setNowPlayingPausedPosition({ src: nowPlayingTrack.src, seconds });
         setNowPlayingPreviewPaused(true);
       } else {
+        const seconds = nowPlayingPausedPosition?.src === nowPlayingTrack.src
+          ? nowPlayingPausedPosition.seconds
+          : previewPlayer.getCurrentTime();
+        previewPlayer.play(
+          nowPlayingTrack.src,
+          seconds * 1000,
+          settings.musicVolume * settings.previewVolume * settings.masterVolume,
+        );
+        setNowPlayingPausedPosition(null);
         setNowPlayingPreviewPaused(false);
       }
       return;
     }
     if (menuMusic.isPlaying()) {
+      const seconds = menuMusic.getCurrentTime();
       menuMusic.stop();
+      setNowPlayingPausedPosition({ src: nowPlayingTrack.src, seconds });
       nowPlayingUserPausedRef.current = true;
     } else {
       nowPlayingUserPausedRef.current = false;
-      menuMusic.play(lastMenuSrcRef.current ?? MENU_FALLBACK_TRACK, launchMusicLevel(settings));
+      const src = lastMenuSrcRef.current;
+      if (src) {
+        const seconds = nowPlayingPausedPosition?.src === src
+          ? nowPlayingPausedPosition.seconds
+          : menuMusic.getCurrentTime();
+        menuMusic.seekPaused(src, seconds);
+        menuMusic.play(src, launchMusicLevel(settings));
+      }
+      setNowPlayingPausedPosition(null);
     }
-  }, [nowPlayingTrack, settings, startRandomNowPlayingTrack]);
+  }, [nowPlayingTrack, nowPlayingPausedPosition, settings, startRandomNowPlayingTrack]);
 
   const handleNowPlayingPrevious = useCallback(() => {
     if (!nowPlayingTrack) {
@@ -1102,7 +1205,7 @@ export default function App() {
     beatmap: Beatmap,
     lookup?: CatboyBeatmapLookup | undefined,
   ): PlayHistoryRecord => {
-    const identity = getBeatmapRhythmmaniaIdentity(beatmap);
+    const identity = getBeatmapRhythmManiaIdentity(beatmap);
     const isLocal = record.beatmapStatus === 'local' || identity.isLocal;
     return {
       ...record,
@@ -1112,9 +1215,9 @@ export default function App() {
       beatmapStatus: isLocal ? 'local' : (record.beatmapStatus ?? identity.beatmapStatus),
       beatmapID: isLocal ? 0 : (record.beatmapID && record.beatmapID > 0 ? record.beatmapID : identity.beatmapID),
       beatmapsetID: isLocal ? -1 : (record.beatmapsetID && record.beatmapsetID > 0 ? record.beatmapsetID : identity.beatmapsetID),
-      rhythmmaniaID: isLocal
+      rhythmManiaID: isLocal
         ? 'rm_local'
-        : (record.rhythmmaniaID && record.rhythmmaniaID !== 'rm_local' ? record.rhythmmaniaID : identity.rhythmmaniaID),
+        : (record.rhythmManiaID && record.rhythmManiaID !== 'rm_local' ? record.rhythmManiaID : identity.rhythmManiaID),
       catalogSetId: isLocal ? null : (beatmap.catalogSetId || record.catalogSetId),
       catalogMapId: isLocal ? null : (beatmap.catalogMapId || record.catalogMapId),
       chartRevisionId: isLocal ? null : (beatmap.chartRevisionId || record.chartRevisionId),
@@ -1160,7 +1263,7 @@ export default function App() {
     for (let index = 0; index < records.length; index++) {
       const record = records[index];
       if (!record) continue;
-      const identity = getRecordRhythmmaniaIdentity(record);
+      const identity = getRecordRhythmManiaIdentity(record);
       onProgress({
         stage: 'verifying',
         message: `Checking replay ${index + 1} of ${total}: looking for its map on this device…`,
@@ -1234,7 +1337,7 @@ export default function App() {
         }
         matched = findMatchingBeatmap(record, available)
           || downloaded.find(b => {
-            const bid = getBeatmapRhythmmaniaIdentity(b);
+            const bid = getBeatmapRhythmManiaIdentity(b);
             return bid.beatmapID === identity.beatmapID && bid.beatmapsetID === identity.beatmapsetID;
           })
           || downloaded.find(b => b.checksum?.toLowerCase() === identity.checksum?.toLowerCase())
@@ -1749,6 +1852,7 @@ export default function App() {
               console.warn('Bundled startup map rating backfill failed:', err instanceof Error ? err.message : String(err));
             }
           }
+          setStartupMapReady(true);
           return;
         }
         setDownloadingSetIds((prev) => prev.includes(BUNDLED_STARTUP_SET_ID) ? prev : [...prev, BUNDLED_STARTUP_SET_ID]);
@@ -1833,6 +1937,7 @@ export default function App() {
         console.warn('Bundled startup map auto-download failed:', err instanceof Error ? err.message : String(err));
       } finally {
         setDownloadingSetIds((prev) => prev.filter((id) => id !== BUNDLED_STARTUP_SET_ID));
+        setStartupMapReady(true);
       }
     };
     void downloadBundledStartupMap();
@@ -1874,6 +1979,83 @@ export default function App() {
       setSelectedBeatmap(prev => prev && mapIds.includes(prev.id) ? null : prev);
     } catch (e) {
       console.error('Failed to delete song group:', e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const handleApplyCatalogUpdates = async (selected: CatalogUpdateCandidate[], declined: CatalogUpdateCandidate[]) => {
+    const declinedIds = new Set(declined.map((candidate) => candidate.map.id));
+    for (const candidate of declined) {
+      const localMap = convertCatalogMapToLocal(candidate.map);
+      await storageManager.saveBeatmap(localMap);
+    }
+    if (declined.length > 0) {
+      setCustomMaps((prev) => prev.map((map) => declinedIds.has(map.id) ? convertCatalogMapToLocal(map) : map));
+    }
+
+    for (const candidate of selected) {
+      const replacementBlob = await downloadBeatmapsetArchive(
+        candidate.sourceSetId,
+        () => {},
+        () => {},
+        MAX_COMPRESSED_SIZE_BYTES,
+      );
+      const replacementBuffer = await replacementBlob.arrayBuffer();
+      const zip = await JSZip.loadAsync(replacementBuffer);
+      validateZipLimits(zip);
+      const extractionBudget = createZipExtractionBudget();
+      const replacementMaps: Beatmap[] = [];
+      for (const fileKey of Object.keys(zip.files)) {
+        const entry = zip.files[fileKey];
+        if (!entry || entry.dir || !fileKey.toLowerCase().endsWith('.osu')) continue;
+        const raw = await extractZipEntry(entry, fileKey, extractionBudget);
+        const content = decodeBoundedUtf8(raw, `Beatmap file ${fileKey}`);
+        const parsed = parseBeatmap(content, fileKey);
+        if (!parsed || parsed.notes.length === 0) continue;
+        const [md5, sha256] = await Promise.all([computeChecksum(raw, 'md5'), computeChecksum(raw, 'sha256')]);
+        if (candidate.latestChart.checksum.toLowerCase() !== md5.toLowerCase() && candidate.latestChart.checksum.toLowerCase() !== sha256.toLowerCase()) continue;
+        parsed.id = candidate.latestRevisionId;
+        parsed.catalogSetId = `osuapi_${candidate.sourceSetId}`;
+        parsed.catalogMapId = candidate.latestRevisionId;
+        parsed.chartRevisionId = candidate.latestRevisionId;
+        parsed.sourceSetId = candidate.sourceSetId;
+        parsed.sourceChartId = candidate.latestChart.id;
+        parsed.checksum = candidate.latestChart.checksum.toLowerCase();
+        parsed.checksumMd5 = md5;
+        parsed.checksumSha256 = sha256;
+        parsed.checksumAlgorithm = inferChecksumAlgorithm(candidate.latestChart.checksum);
+        parsed.rankStatus = candidate.latestSet.status;
+        parsed.isServerMap = true;
+        const replacementPackageId = `osuapi_${candidate.sourceSetId}_rev_${candidate.latestChart.checksum.toLowerCase()}`;
+        parsed.packageId = replacementPackageId;
+        parsed.parentPackageId = replacementPackageId;
+        (parsed as Beatmap & { originalContent?: string }).originalContent = content;
+        parsed.beatmapHash = computeBeatmapHash(parsed);
+        if (candidate.latestChart.starRating > 0) {
+          parsed.starRating = candidate.latestChart.starRating;
+          parsed.starRatingSource = 'osu-api-download';
+        }
+        replacementMaps.push(parsed);
+      }
+      if (replacementMaps.length === 0) throw new Error(`Could not validate the replacement chart for ${candidate.map.title}.`);
+      const packageId = `osuapi_${candidate.sourceSetId}_rev_${candidate.latestChart.checksum.toLowerCase()}`;
+      // Stage the validated replacement before touching the existing map or
+      // its history. A storage failure must not destroy the user's playable
+      // chart, scores, or replays without a replacement being persisted.
+      await storageManager.savePackageWithBeatmaps(packageId, `${candidate.latestSet.title}.osz`, replacementBlob, replacementMaps);
+      await storageManager.deleteBeatmapAndCleanup(candidate.map.id);
+      setPlayHistory((prev) => {
+        const next = prev.filter((record) =>
+          record.beatmapId !== candidate.map.id &&
+          record.chartRevisionId !== candidate.map.chartRevisionId &&
+          record.catalogMapId !== candidate.map.catalogMapId &&
+          record.beatmapHash !== candidate.map.beatmapHash,
+        );
+        return persistPlayHistory(next);
+      });
+      setCustomMaps((prev) => [
+        ...replacementMaps,
+        ...prev.filter((map) => map.id !== candidate.map.id),
+      ]);
     }
   };
 
@@ -2003,6 +2185,7 @@ export default function App() {
       }`}
     >
       <LazerDebugSmoke />
+      <ComingSoonNotificationStack toasts={errorToasts} onDismiss={dismissErrorToast} />
       {/* UNIFIED DYNAMIC CROSS-FADING BACKGROUND LAYER */}
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden select-none bg-[#050508]">
         {currentScreen !== 'play' && currentScreen !== 'menu' && currentScreen !== 'select' && currentScreen !== 'history' && currentScreen !== 'results' && !activeSanitizedBg && (
@@ -2048,6 +2231,9 @@ export default function App() {
         isListingOpen={showFindBeatmapOverlay}
         isNowPlayingOpen={isNowPlayingPanelOpen}
         localDisplayName={settings.localDisplayName}
+        notifications={notifications}
+        onDismissNotification={dismissNotification}
+        onClearNotifications={clearNotifications}
       />
 
       {/* Now Playing player bar (hover opens, click/F6 pins), docked top-right. */}
@@ -2119,9 +2305,11 @@ export default function App() {
                 onSelectMap={handleSelectMap}
                 onOpenSettings={openSettings}
                 customMaps={customMaps}
-                shouldAutoSelectOnMount={hasPlayedThisSession}
+                shouldAutoSelectOnMount={hasPlayedThisSession || songSelectVisitRef.current}
+                freshEntry={freshSongSelectEntry}
                 isLoading={!mapsReady}
                 previewPaused={nowPlayingPreviewPaused}
+                previewHandoff={songSelectHandoff}
                 onPreviewTrackChange={handlePreviewTrackChange}
                 onRegisterStep={handleRegisterSongSelectStep}
                  onImportBeatmap={handleImportBeatmap}
@@ -2129,6 +2317,8 @@ export default function App() {
                 onDeleteSongGroup={handleDeleteSongGroup}
                 onBack={() => navigateScreen('menu')}
                 onOpenOnlineCatalog={() => setShowFindBeatmapOverlay(true)}
+                onNotification={(title, detail) => addNotification(title, detail)}
+                onErrorNotification={(detail) => addErrorToast('Song Select error', detail, 'ban')}
                 onWatchReplay={handleWatchReplay}
                 playHistory={playHistory}
               />
@@ -2278,19 +2468,28 @@ export default function App() {
         onClose={() => setShowSettings(false)}
         settings={settings}
         updateSettings={updateSettings}
+        onNotification={addNotification}
+        onUpdateNotification={updateNotification}
+        onErrorNotification={(detail) => addErrorToast('Settings import error', detail, 'ban')}
       />
 
       <OnlineBeatmapCatalog
         open={showFindBeatmapOverlay && currentScreen !== 'play'}
         onClose={() => setShowFindBeatmapOverlay(false)}
         customMaps={customMaps}
+        playHistory={playHistory}
         onImportPackage={handleImportPackage}
+        onApplyCatalogUpdates={handleApplyCatalogUpdates}
+        onNotification={addNotification}
+        onUpdateNotification={updateNotification}
+        onErrorNotification={(detail) => addErrorToast('Catalogue error', detail, 'ban')}
       />
 
       {!booted && (
         <LoadingScreen
           customMaps={customMaps}
           mapsReady={mapsReady}
+          startupMapReady={startupMapReady}
           onStartPressed={handleBootStartPressed}
           onEntered={handleBootEntered}
         />

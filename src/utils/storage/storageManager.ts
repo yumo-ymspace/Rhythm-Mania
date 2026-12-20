@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
  * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import { type Beatmap, type HitObject, type TimingControlPoint } from '../../types';
@@ -19,6 +19,7 @@ import {
   isTrustedCatalogCoverUrl,
   MAX_BEATMAP_NOTES,
   MAX_BEATMAP_TIMING_POINTS,
+  MAX_BEAT_LENGTH,
   MAX_COMPRESSED_SIZE_BYTES,
   MAX_MEDIA_URL_LENGTH,
   MAX_OSU_TEXT_BYTES,
@@ -173,14 +174,14 @@ export function sanitizeSavedBeatmap(raw: unknown): SavedBeatmap | null {
   for (const point of raw.timingPoints) {
     if (!isRecord(point)) return null;
     const timeMs = finiteNumber(point.timeMs, -1000000, 10000000);
-    const beatLength = finiteNumber(point.beatLength, -600000, 600000);
+    const beatLength = finiteNumber(point.beatLength, -MAX_BEAT_LENGTH, MAX_BEAT_LENGTH);
     const scrollVelocityMultiplier = finiteNumber(point.scrollVelocityMultiplier !== undefined ? point.scrollVelocityMultiplier : point.svMultiplier, -1000, 1000);
     if (timeMs === null || beatLength === null || beatLength === 0 || scrollVelocityMultiplier === null || typeof point.uninherited !== 'boolean') return null;
     timingPoints.push({ timeMs, beatLength, uninherited: point.uninherited, scrollVelocityMultiplier });
   }
   const mode = raw.mode === undefined ? 3 : finiteNumber(raw.mode, 3, 3);
   if (mode === null || !Number.isInteger(keyCount)) return null;
-  const baseBeatLength = raw.baseBeatLength === undefined ? undefined : finiteNumber(raw.baseBeatLength, 0.001, 600000);
+  const baseBeatLength = raw.baseBeatLength === undefined ? undefined : finiteNumber(raw.baseBeatLength, 0.001, MAX_BEAT_LENGTH);
   if (raw.baseBeatLength !== undefined && baseBeatLength === null) return null;
   const breaks: Array<{ startTime: number; endTime: number }> = [];
   if (raw.breaks !== undefined) {
@@ -286,8 +287,83 @@ export function sanitizeSavedBeatmap(raw: unknown): SavedBeatmap | null {
   return result;
 }
 
-const DB_NAME = 'RhythmManiaDB';
-const DB_VERSION = 7;
+const DB_NAME = 'Rhythm Mania DB';
+const LEGACY_DB_NAME = 'RhythmManiaDB';
+const DB_MIGRATION_KEY = 'rhythm_mania_v1_indexeddb_migrated';
+const DB_VERSION = 8;
+const DB_STORE_NAMES = ['beatmaps', 'packages', 'skins', 'backgrounds'] as const;
+
+type DatabaseStoreName = typeof DB_STORE_NAMES[number];
+
+function ensureDatabaseStores(request: IDBOpenDBRequest): void {
+  const database = request.result;
+  if (!database.objectStoreNames.contains('beatmaps')) database.createObjectStore('beatmaps', { keyPath: 'id' });
+  if (!database.objectStoreNames.contains('packages')) database.createObjectStore('packages', { keyPath: 'id' });
+  if (!database.objectStoreNames.contains('skins')) database.createObjectStore('skins', { keyPath: 'id' });
+  if (!database.objectStoreNames.contains('backgrounds')) {
+    const store = database.createObjectStore('backgrounds', { keyPath: 'key' });
+    store.createIndex('updatedAt', 'updatedAt', { unique: false });
+  } else {
+    const store = request.transaction?.objectStore('backgrounds');
+    if (store && !store.indexNames.contains('updatedAt')) store.createIndex('updatedAt', 'updatedAt', { unique: false });
+  }
+}
+
+function openCurrentDatabase(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof window === 'undefined' || !window.indexedDB) {
+      reject(new Error('IndexedDB not supported'));
+      return;
+    }
+    const request = window.indexedDB.open(DB_NAME, DB_VERSION);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+    request.onupgradeneeded = () => ensureDatabaseStores(request);
+  });
+}
+
+function readDatabaseStore(database: IDBDatabase, storeName: DatabaseStoreName): Promise<unknown[]> {
+  if (!database.objectStoreNames.contains(storeName)) return Promise.resolve([]);
+  return new Promise((resolve, reject) => {
+    const request = database.transaction(storeName, 'readonly').objectStore(storeName).getAll();
+    request.onsuccess = () => resolve(Array.isArray(request.result) ? request.result : []);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function migrateLegacyDatabase(): Promise<void> {
+  if (typeof window === 'undefined' || !window.indexedDB) return;
+  try {
+    if (window.localStorage.getItem(DB_MIGRATION_KEY) === '1') return;
+  } catch {
+    // Continue without the marker; the copy is idempotent.
+  }
+  const legacy = await new Promise<IDBDatabase | null>((resolve) => {
+    const request = window.indexedDB.open(LEGACY_DB_NAME);
+    request.onerror = () => resolve(null);
+    request.onsuccess = () => resolve(request.result);
+  });
+  if (!legacy || !DB_STORE_NAMES.some((storeName) => legacy.objectStoreNames.contains(storeName))) {
+    legacy?.close();
+    try { window.localStorage.setItem(DB_MIGRATION_KEY, '1'); } catch { /* best effort */ }
+    return;
+  }
+  const records = await Promise.all(DB_STORE_NAMES.map((storeName) => readDatabaseStore(legacy, storeName)));
+  const current = await openCurrentDatabase();
+  await new Promise<void>((resolve, reject) => {
+    const transaction = current.transaction([...DB_STORE_NAMES], 'readwrite');
+    DB_STORE_NAMES.forEach((storeName, index) => {
+      const store = transaction.objectStore(storeName);
+      for (const record of records[index] || []) store.put(record);
+    });
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error || new Error('Failed to migrate legacy database.'));
+    transaction.onabort = () => reject(transaction.error || new Error('Legacy database migration aborted.'));
+  });
+  legacy.close();
+  current.close();
+  try { window.localStorage.setItem(DB_MIGRATION_KEY, '1'); } catch { /* best effort */ }
+}
 
 /**
  * Persistent cross-session background-art cache (IndexedDB `backgrounds`
@@ -415,35 +491,11 @@ class StorageManager {
     }
   }
 
-  private init(): Promise<IDBDatabase> {
-    return new Promise((resolve, reject) => {
-      if (typeof window === 'undefined' || !window.indexedDB) {
-        reject(new Error('IndexedDB not supported'));
-        return;
-      }
-      const request = window.indexedDB.open(DB_NAME, DB_VERSION);
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => {
-        this.db = request.result;
-        resolve(request.result);
-      };
-      request.onupgradeneeded = () => {
-        const d = request.result;
-        if (!d.objectStoreNames.contains('beatmaps')) d.createObjectStore('beatmaps', { keyPath: 'id' });
-        if (!d.objectStoreNames.contains('packages')) d.createObjectStore('packages', { keyPath: 'id' });
-        if (!d.objectStoreNames.contains('skins')) d.createObjectStore('skins', { keyPath: 'id' });
-        if (!d.objectStoreNames.contains('backgrounds')) {
-          const store = d.createObjectStore('backgrounds', { keyPath: 'key' });
-          store.createIndex('updatedAt', 'updatedAt', { unique: false });
-        } else {
-          // Defensive: a v6 database should always carry the recency index.
-          const store = request.transaction?.objectStore('backgrounds');
-          if (store && !store.indexNames.contains('updatedAt')) {
-            store.createIndex('updatedAt', 'updatedAt', { unique: false });
-          }
-        }
-      };
-    });
+  private async init(): Promise<IDBDatabase> {
+    await migrateLegacyDatabase();
+    const database = await openCurrentDatabase();
+    this.db = database;
+    return database;
   }
 
   private async getDB(): Promise<IDBDatabase> {

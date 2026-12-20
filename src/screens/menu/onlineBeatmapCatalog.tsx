@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
- * You may modify and use this file for non-competing purposes, provided
+ * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import { useState, useEffect, useRef } from 'react';
@@ -24,20 +24,28 @@ import { MAX_COMPRESSED_SIZE_BYTES, validateZipLimits, createZipExtractionBudget
 import { computeBeatmapHash } from '../../utils/replays/replayManager';
 import { extractZipEntry } from '../../utils/beatmaps/zipResolver';
 import { computeChecksum, inferChecksumAlgorithm } from '../../utils/beatmaps/checksum';
+import { sampleStarDifficultyColor } from '../../utils/beatmaps/starRating';
 import { saveCatalogSetMetadata } from '../../utils/storage/catalogSetMetadata';
 import {
   downloadBeatmapsetArchive,
 } from '../../utils/beatmaps/osuTokenManager';
 import {
-  MIRROR_SEARCH_STATUSES,
-  searchCatboy,
-} from '../../../api/_lib/mirrorCatalog';
+  searchMirrorCatalog,
+  type MirrorSearchCategory,
+} from '../../utils/beatmaps/mirrorCatalog';
+import { findCatalogUpdates, type CatalogUpdateCandidate } from '../../utils/beatmaps/catalogUpdates';
+import { getRankStatusBadge, normalizeRankStatus } from './songSelectCarousel';
 
 interface OnlineBeatmapCatalogProps {
   open: boolean;
   onClose: () => void;
   customMaps: Beatmap[];
+  playHistory?: import('../../types').PlayHistoryRecord[];
   onImportPackage: (packageId: string, name: string, blob: Blob, maps: Beatmap[]) => Promise<void>;
+  onApplyCatalogUpdates?: (selected: CatalogUpdateCandidate[], declined: CatalogUpdateCandidate[]) => Promise<void>;
+  onNotification?: (title: string, detail: string) => string | void;
+  onUpdateNotification?: (id: string, title: string, detail: string) => void;
+  onErrorNotification?: (detail: string) => void;
 }
 
 type CatalogChart = {
@@ -82,13 +90,23 @@ type CatalogSearchRow = {
   bpm?: number | undefined;
 };
 
-const SEARCH_CATEGORIES = ['Any', 'Loved', 'Ranked', 'Graveyard'] as const;
+const SEARCH_CATEGORIES = ['Any', 'Ranked', 'Approved', 'Loved', 'Graveyard', 'Pending', 'WIP', 'Qualified'] as const;
+type SearchCategory = (typeof SEARCH_CATEGORIES)[number];
+
+function toMirrorSearchCategory(category: SearchCategory): MirrorSearchCategory {
+  return category.toLowerCase() as MirrorSearchCategory;
+}
 
 export default function OnlineBeatmapCatalog({
   open,
   onClose,
   customMaps,
   onImportPackage,
+  onApplyCatalogUpdates,
+  onNotification,
+  onUpdateNotification,
+  onErrorNotification,
+  playHistory = [],
 }: OnlineBeatmapCatalogProps) {
   const [mirrorManifest, setMirrorManifest] = useState<CatalogSet[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -96,7 +114,7 @@ export default function OnlineBeatmapCatalog({
   const [searchTerm, setSearchTerm] = useState('');
   const [submittedSearchTerm, setSubmittedSearchTerm] = useState('');
   const [filterSearchTerm, setFilterSearchTerm] = useState('');
-  const [searchCategory, setSearchCategory] = useState<(typeof SEARCH_CATEGORIES)[number]>('Ranked');
+  const [searchCategory, setSearchCategory] = useState<SearchCategory>('Ranked');
   const [sortBy, setSortBy] = useState<'Title' | 'Artist' | 'Difficulty'>('Title');
   const [downloadingMapId, setDownloadingMapId] = useState<string | null>(null);
   const [downloadProgress, setDownloadProgress] = useState<{ loaded: number; total: number; percentage: number } | null>(null);
@@ -107,6 +125,11 @@ export default function OnlineBeatmapCatalog({
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [expandedSetId, setExpandedSetId] = useState<string | null>(null);
+  const [updateCandidates, setUpdateCandidates] = useState<CatalogUpdateCandidate[]>([]);
+  const [selectedUpdateIds, setSelectedUpdateIds] = useState<Set<string>>(new Set());
+  const [acknowledgedUpdateIds, setAcknowledgedUpdateIds] = useState<Set<string>>(new Set());
+  const [updateScanState, setUpdateScanState] = useState<'idle' | 'scanning' | 'ready' | 'applying'>('idle');
+  const [updateScanMessage, setUpdateScanMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -132,38 +155,23 @@ export default function OnlineBeatmapCatalog({
       setCatalogError(null);
       setMirrorManifest([]);
       try {
-        // Server searches catboy.best first, Nekoha fallback. No login needed.
-        // Bare `vite dev` serves no /api/* routes, and the mirrors can be
-        // down independently, so fall back to querying catboy.best directly
-        // from the browser when the first-party API is unreachable.
-        const status = searchCategory === 'Any' ? 'any' : searchCategory.toLowerCase();
-        let rows: CatalogSearchRow[] = [];
-        let apiError: string | null = null;
-        try {
-          const response = await fetch(
-            `/api/catalog/search?q=${encodeURIComponent(requestTerm)}&s=${status}`,
-            {
-              headers: { Accept: 'application/json' },
-              signal: controller.signal,
-            },
-          );
-          const result = await response.json().catch(() => null);
-          if (!response.ok) throw new Error((result && result.error) || 'Mirror catalog search failed');
-          rows = result && Array.isArray(result.data) ? result.data : [];
-        } catch (err) {
-          if (controller.signal.aborted) throw err;
-          apiError = err instanceof Error ? err.message : 'Mirror catalog search failed';
-          // Same search path as the API route: catboy serves its JSON with
-          // CORS `*`, so the browser can query it directly.
-          const statuses = searchCategory === 'Any'
-            ? [...MIRROR_SEARCH_STATUSES]
-            : [searchCategory.toLowerCase()];
-          try {
-            rows = await searchCatboy(requestTerm, new Set<string>(statuses));
-          } catch {
-            throw new Error(apiError);
-          }
-        }
+        const result = await searchMirrorCatalog(
+          requestTerm,
+          toMirrorSearchCategory(searchCategory),
+          controller.signal,
+        );
+        const rows: CatalogSearchRow[] = result.map((item) => ({
+          id: `osuapi_${item.sourceSetId}`,
+          sourceSetId: item.sourceSetId,
+          title: item.title,
+          artist: item.artist,
+          creator: item.creator,
+          status: item.status,
+          coverUrl: item.coverUrl,
+          slimCoverUrl: item.slimCoverUrl,
+          charts: item.charts,
+          bpm: item.bpm,
+        }));
         const merged = new Map<number, CatalogSet>();
         for (const item of rows) {
           const sourceSetId = Number(item.sourceSetId);
@@ -343,6 +351,7 @@ export default function OnlineBeatmapCatalog({
     setDownloadingMapId(mirrorSetId);
     setDownloadProgress({ loaded: 0, total: 0, percentage: 0 });
     setImportStatus({ type: 'ok', msg: 'Preparing local download…' });
+    const downloadNotificationId = onNotification?.('Download in progress', `Preparing ${mirrorSetTitle}…`);
 
     try {
       if (!s.sourceSetId) throw new Error('The result is missing its osu! beatmap set id.');
@@ -351,11 +360,11 @@ export default function OnlineBeatmapCatalog({
         s.sourceSetId,
         (msg) => setImportStatus({ type: 'ok', msg }),
         (loaded, total) => {
-          setDownloadProgress({
-            loaded,
-            total,
-            percentage: total ? Math.round((loaded / total) * 100) : 0,
-          });
+          const percentage = total ? Math.round((loaded / total) * 100) : 0;
+          setDownloadProgress({ loaded, total, percentage });
+          if (downloadNotificationId && onUpdateNotification && total) {
+            onUpdateNotification(downloadNotificationId, 'Download in progress', `${mirrorSetTitle} — ${percentage}% downloaded.`);
+          }
         },
         MAX_COMPRESSED_SIZE_BYTES,
       );
@@ -457,6 +466,9 @@ export default function OnlineBeatmapCatalog({
         type: 'ok',
         msg: `Successfully downloaded "${mirrorSetTitle}"!`,
       });
+      if (downloadNotificationId && onUpdateNotification) {
+        onUpdateNotification(downloadNotificationId, 'Download complete', `${mirrorSetTitle} is ready to play.`);
+      }
       setDownloadNotice(`${mirrorSetTitle} has been downloaded.`);
       window.setTimeout(() => setDownloadNotice(null), 6000);
     } catch (err: unknown) {
@@ -471,10 +483,12 @@ export default function OnlineBeatmapCatalog({
           // ignore cleanup errors
         }
       }
-      setImportStatus({
-        type: 'err',
-        msg: err instanceof Error ? err.message : 'Download error. Check network connection.',
-      });
+      const message = err instanceof Error ? err.message : 'Download error. Check network connection.';
+      setImportStatus({ type: 'err', msg: message });
+      if (downloadNotificationId && onUpdateNotification) {
+        onUpdateNotification(downloadNotificationId, 'Download failed', message);
+      }
+      onErrorNotification?.(message);
     } finally {
       setDownloadingMapId(null);
       setDownloadProgress(null);
@@ -525,6 +539,53 @@ export default function OnlineBeatmapCatalog({
     setExpandedSetId((current) => current === setId ? null : setId);
   };
 
+  const scanCatalogUpdates = async () => {
+    if (updateScanState === 'scanning' || updateScanState === 'applying') return;
+    setUpdateScanState('scanning');
+    setUpdateScanMessage('Checking catalogue maps for newer revisions…');
+    try {
+      const found = await findCatalogUpdates(customMaps);
+      setUpdateCandidates(found);
+      setSelectedUpdateIds(new Set(found.map((candidate) => candidate.map.id)));
+      setAcknowledgedUpdateIds(new Set());
+      setUpdateScanState('ready');
+      setUpdateScanMessage(found.length > 0 ? `${found.length} map${found.length === 1 ? '' : 's'} can be updated.` : 'All catalogue maps are up to date.');
+    } catch (error) {
+      setUpdateScanState('idle');
+      setUpdateScanMessage(error instanceof Error ? error.message : 'Catalogue update check failed.');
+    }
+  };
+
+  const toggleUpdateSelection = (mapId: string) => {
+    setSelectedUpdateIds((current) => {
+      const next = new Set(current);
+      if (next.has(mapId)) next.delete(mapId); else next.add(mapId);
+      return next;
+    });
+  };
+
+  const applyCatalogUpdates = async () => {
+    if (!onApplyCatalogUpdates || updateCandidates.length === 0) return;
+    const selected = updateCandidates.filter((candidate) => selectedUpdateIds.has(candidate.map.id));
+    const declined = updateCandidates.filter((candidate) => !selectedUpdateIds.has(candidate.map.id));
+    if (selected.some((candidate) => !acknowledgedUpdateIds.has(candidate.map.id))) {
+      setUpdateScanMessage('Acknowledge deletion of scores and replays for every selected map before updating.');
+      return;
+    }
+    setUpdateScanState('applying');
+    try {
+      await onApplyCatalogUpdates(selected, declined);
+      setUpdateCandidates([]);
+      setSelectedUpdateIds(new Set());
+      setAcknowledgedUpdateIds(new Set());
+      setUpdateScanState('idle');
+      setUpdateScanMessage('Catalogue updates applied.');
+    } catch (error) {
+      setUpdateScanState('ready');
+      setUpdateScanMessage(error instanceof Error ? error.message : 'Catalogue update failed.');
+    }
+  };
+
   const getDifficultyBadge = (rating: number) => {
     if (rating < 2.0) return 'text-emerald-300 bg-emerald-500/20 border-emerald-400/30';
     if (rating < 3.0) return 'text-cyan-300 bg-cyan-500/20 border-cyan-400/30';
@@ -534,47 +595,40 @@ export default function OnlineBeatmapCatalog({
     return 'text-purple-300 bg-purple-500/20 border-purple-400/30';
   };
 
-  const statusPillClass = (status?: string) => {
-    if (status === 'ranked') return 'lazer-status-pill is-ranked';
-    if (status === 'loved') return 'lazer-status-pill is-loved';
-    return 'lazer-status-pill is-graveyard';
-  };
+  const sortCatalogCharts = (charts: CatalogChart[]) => [...charts].sort((a, b) => {
+    const ratingA = Number.isFinite(Number(a.starRating)) ? Number(a.starRating) : 0;
+    const ratingB = Number.isFinite(Number(b.starRating)) ? Number(b.starRating) : 0;
+    return ratingA - ratingB
+      || (a.keyCount ?? 0) - (b.keyCount ?? 0)
+      || (a.version || a.name || '').localeCompare(b.version || b.name || '')
+      || a.id - b.id;
+  });
 
-  const setMaxStars = (s: CatalogSet): number => {
-    const charts = s.charts || s.difficulties || [];
-    let max = 0;
-    for (const c of charts) {
-      const r = Number(c.starRating ?? 0);
-      if (Number.isFinite(r) && r > max) max = r;
-    }
-    return max;
-  };
-
-  // Lazer difficulty tick spectrum (green -> yellow -> orange -> red -> purple).
-  const diffTickColor = (index: number, filled: number): string => {
-    if (index >= filled) return 'rgba(255,255,255,0.18)';
-    const t = filled <= 1 ? 0 : index / (filled - 1);
-    if (t < 0.25) return '#88b300';
-    if (t < 0.45) return '#ffcc22';
-    if (t < 0.65) return '#ff9933';
-    if (t < 0.85) return '#ff4d6d';
-    return '#c77dff';
-  };
-
-  const DifficultyTicks = ({ stars }: { stars: number }) => {
-    const filled = Math.max(1, Math.min(10, Math.round(stars)));
+  const DifficultyTicks = ({ charts }: { charts: CatalogChart[] }) => {
+    const sortedCharts = sortCatalogCharts(charts);
     return (
-      <span className="flex items-center gap-[2px]" aria-label={`${stars.toFixed(2)} stars`}>
-        {Array.from({ length: 10 }).map((_, i) => (
-          <span
-            key={i}
-            className="lazer-diff-dot"
-            style={{ background: diffTickColor(i, filled) }}
-          />
-        ))}
+      <span
+        className="flex min-w-0 flex-wrap items-center gap-[2px]"
+        aria-label={`${charts.length} difficulties, easiest to hardest`}
+      >
+        {sortedCharts.map((chart, index) => {
+          const rawStars = Number(chart.starRating);
+          const stars = Number.isFinite(rawStars) && rawStars >= 0 ? rawStars : 0;
+          return (
+            <span
+              key={`${chart.id}-${index}`}
+              className="lazer-diff-dot shrink-0"
+              style={{ background: sampleStarDifficultyColor(stars) }}
+              title={`${chart.version || chart.name || 'Difficulty'} — ${stars.toFixed(2)} stars`}
+            />
+          );
+        })}
       </span>
     );
   };
+
+  const getStatusBadge = (status?: string) => getRankStatusBadge(normalizeRankStatus(status));
+
 
   const headerDownloadMessage = importStatus?.msg
     || (downloadingMapId ? 'Downloading beatmap…' : downloadQueue.length > 0 ? `${downloadQueue.length} beatmap${downloadQueue.length === 1 ? '' : 's'} queued…` : null);
@@ -687,7 +741,8 @@ export default function OnlineBeatmapCatalog({
             </div>
 
             <>
-                <div className="relative flex-none px-4 md:px-8 pt-3 pb-4">
+            <div className="relative flex-none px-4 md:px-8 pt-3 pb-4">
+
                   <div className="lazer-listing-search relative flex items-center">
                     <input
                       type="text"
@@ -720,6 +775,83 @@ export default function OnlineBeatmapCatalog({
                   <div className="mt-3">
                     <FilterMatrix />
                   </div>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void scanCatalogUpdates()}
+                      disabled={updateScanState === 'scanning' || updateScanState === 'applying'}
+                      className="lazer-sort-btn is-selected disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {updateScanState === 'scanning' ? 'Checking updates…' : 'Check catalogue updates'}
+                    </button>
+                    {updateCandidates.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => void applyCatalogUpdates()}
+                        disabled={updateScanState === 'applying' || selectedUpdateIds.size === 0}
+                        className="lazer-sort-btn is-selected disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {updateScanState === 'applying' ? 'Updating…' : `Update selected (${selectedUpdateIds.size})`}
+                      </button>
+                    )}
+                    {updateScanMessage && <span className="text-[11px] text-slate-300">{updateScanMessage}</span>}
+                  </div>
+
+                  {updateCandidates.length > 0 && (
+                    <div className="mt-3 rounded-xs border border-amber-400/30 bg-amber-950/20 p-3">
+                      <p className="mb-2 text-xs font-semibold text-amber-200">Outdated catalogue maps</p>
+                      <div className="space-y-2">
+                        {updateCandidates.map((candidate) => {
+                          const checked = selectedUpdateIds.has(candidate.map.id);
+                          const acknowledged = acknowledgedUpdateIds.has(candidate.map.id);
+                          const historyCount = (playHistory ?? []).filter((record) =>
+                            record.beatmapId === candidate.map.id ||
+                            record.chartRevisionId === candidate.map.chartRevisionId ||
+                            record.catalogMapId === candidate.map.catalogMapId ||
+                            record.beatmapHash === candidate.map.beatmapHash,
+                          ).length;
+                          return (
+                            <div key={candidate.map.id} className="rounded-xs border border-white/10 bg-black/20 p-2 text-xs">
+                              <label className="flex items-start gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleUpdateSelection(candidate.map.id)}
+                                  className="mt-0.5 h-4 w-4 accent-cyan-400"
+                                />
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate font-semibold text-white">{candidate.map.title} — {candidate.map.difficulty}</span>
+                                  <span className="block truncate text-slate-400">Current: {candidate.currentRevisionId} · New: {candidate.latestRevisionId}</span>
+                                  {checked && (
+                                    <span className="mt-1 block text-amber-200">
+                                      Updating deletes this map and {historyCount} score/replay record{historyCount === 1 ? '' : 's'}.
+                                    </span>
+                                  )}
+                                </span>
+                              </label>
+                              {checked && (
+                                <label className="mt-2 flex items-start gap-2 pl-6 text-[11px] text-rose-200">
+                                  <input
+                                    type="checkbox"
+                                    checked={acknowledged}
+                                    onChange={() => setAcknowledgedUpdateIds((current) => {
+                                      const next = new Set(current);
+                                      if (next.has(candidate.map.id)) next.delete(candidate.map.id); else next.add(candidate.map.id);
+                                      return next;
+                                    })}
+                                    className="mt-0.5 h-3.5 w-3.5 accent-rose-400"
+                                  />
+                                  <span>I agree to delete this map, its scores, and its replays before replacement.</span>
+                                </label>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <p className="mt-2 text-[11px] text-slate-400">Unselected outdated maps remain installed and are converted to local maps with their scores and replays preserved.</p>
+                    </div>
+                  )}
 
                   {/* lazer wave divider */}
                   <svg className="mt-3 block h-[10px] w-full text-black/40" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
@@ -804,10 +936,11 @@ export default function OnlineBeatmapCatalog({
                                 </p>
                                 <p className="text-[11px] text-[#9aa0ab] truncate">mapped by {s.creator || 'Unknown'}</p>
                                 <div className="flex items-center gap-1.5 mt-1.5">
-                                  <span className={statusPillClass(s.status)}>
-                                    {(s.status || 'graveyard').toUpperCase()}
-                                  </span>
-                                  <DifficultyTicks stars={setMaxStars(s)} />
+                                  {(() => {
+                                    const statusBadge = getStatusBadge(s.status);
+                                    return <span className={statusBadge.className}>{statusBadge.label}</span>;
+                                  })()}
+                                  <DifficultyTicks charts={charts} />
                                   <ChevronDown className={`ml-auto h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${expanded ? 'rotate-180' : ''}`} />
                                 </div>
                               </div>
@@ -846,7 +979,7 @@ export default function OnlineBeatmapCatalog({
                             )}
                             {expanded && (
                               <div className="border-t border-white/10 bg-black/35 px-2.5 py-2.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5" onClick={(event) => event.stopPropagation()}>
-                                {charts.length > 0 ? charts.map((chart, index) => {
+                                {charts.length > 0 ? sortCatalogCharts(charts).map((chart, index) => {
                                   const rating = Number(chart.starRating ?? 0);
                                   return (
                                     <div key={`${chart.id}-${index}`} className="flex items-center justify-between gap-2 rounded-xs bg-white/[0.05] border border-white/10 hover:border-[#00e5ff]/50 px-2.5 py-1.5 text-xs text-slate-200 transition-colors">
@@ -875,7 +1008,7 @@ export default function OnlineBeatmapCatalog({
                   )}
                 </div>
               </>
-          </motion.div>
+            </motion.div>
         </>
       )}
       </AnimatePresence>

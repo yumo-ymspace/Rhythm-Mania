@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
- * You may modify and use this file for non-competing purposes, provided
+ * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 /* Lazer chrome tokens. All skins (Argon + legacy) use the lazer top bar. */
@@ -50,7 +50,7 @@ html[data-ui="lazer"] {
   --lazer-dur-bar-fade: 300ms;
   --lazer-dur-bar-flatten: 300ms;
   --lazer-dur-bar-restore: 400ms;
-  --lazer-dur-logo-to-top: 200ms;
+  --lazer-dur-logo-to-top: 480ms;
   --lazer-dur-logo-to-idle: 800ms;
   --lazer-dur-bar-delay: 150ms;
   --lazer-dur-overlay: 200ms;
@@ -66,8 +66,8 @@ html[data-ui="lazer"] {
   --lazer-hover-scale: 1.2;
   --lazer-bounce-compression: 0.9;
   --lazer-bounce-rotation: 8deg;
-  --lazer-menu-button-width: 172px;
-  --lazer-menu-lead-width: 240px;
+  --lazer-menu-button-width: 216px;
+  --lazer-menu-lead-width: 216px;
   --lazer-menu-settings-width: 216px;
   --lazer-cookie-pulse-amp: 1.04;
   /* Gap between settings and play reserved for the cookie (buttons still tuck under it). */
@@ -229,6 +229,7 @@ html[data-ui="lazer"] {
 @media (hover: hover) and (pointer: fine) {
   .lazer-main-menu-cookie .lazer-cookie:hover .lazer-cookie-disc {
     filter: brightness(1.12);
+    scale: 1.05;
   }
 }
 
@@ -393,7 +394,7 @@ html[data-ui="lazer"] {
   /* Settings sits left of play, with the cookie slot between them. */
   right: calc(
     50% + var(--lazer-menu-lead-width, 240px) - var(--lazer-menu-overlap, 18px) +
-      var(--lazer-cookie-slot, 128px)
+      var(--lazer-cookie-slot, 128px) + 40px
   );
   display: flex;
   align-items: center;
@@ -451,6 +452,34 @@ html[data-ui="lazer"] {
   filter: brightness(0.95);
 }
 
+.lazer-menu-button.is-disabled,
+.lazer-menu-button:disabled {
+  background: rgb(92, 92, 92) !important;
+  color: rgba(255, 255, 255, 0.48);
+  cursor: not-allowed;
+  filter: grayscale(1) saturate(0.25);
+  box-shadow: 0 0 12px rgba(0, 0, 0, 0.18);
+}
+
+.lazer-menu-button.is-disabled .lazer-menu-button-label,
+.lazer-menu-button:disabled .lazer-menu-button-label {
+  color: rgba(255, 255, 255, 0.52);
+  text-shadow: none;
+}
+
+.lazer-menu-button.is-disabled .lazer-menu-button-icon,
+.lazer-menu-button:disabled .lazer-menu-button-icon {
+  opacity: 0.58;
+}
+
+.lazer-menu-button.is-disabled:hover,
+.lazer-menu-button:disabled:hover,
+.lazer-menu-button.is-disabled:active,
+.lazer-menu-button:disabled:active {
+  filter: grayscale(1) saturate(0.25);
+}
+
+
 .lazer-menu-button:active .lazer-menu-button-inner {
   scale: 0.96;
 }
@@ -461,7 +490,7 @@ html[data-ui="lazer"] {
 }
 
 .lazer-button-group-right .lazer-menu-button + .lazer-menu-button {
-  margin-left: calc(var(--lazer-menu-overlap, 18px) * -1);
+  margin-left: 0;
 }
 
 #menu-btn-settings,
@@ -512,21 +541,26 @@ html[data-ui="lazer"] {
   transition: scale 80ms ease-out;
 }
 
-.lazer-button-group-left .lazer-menu-button-inner {
-  transform: skewX(var(--lazer-unshear, 0deg)) translateX(-12px);
+.lazer-button-group-left .lazer-menu-button-inner,
+.lazer-button-group-right .lazer-menu-button-inner,
+#menu-btn-play .lazer-menu-button-inner,
+#menu-btn-solo .lazer-menu-button-inner,
+#menu-btn-exit .lazer-menu-button-inner {
+  transform: skewX(var(--lazer-unshear, 0deg));
 }
 
-.lazer-button-group-right .lazer-menu-button-inner {
+#menu-btn-settings .lazer-menu-button-inner,
+#menu-btn-back .lazer-menu-button-inner {
   transform: skewX(var(--lazer-unshear, 0deg)) translateX(-8px);
 }
 
 #menu-btn-play .lazer-menu-button-inner,
 #menu-btn-solo .lazer-menu-button-inner {
-  transform: skewX(var(--lazer-unshear, 0deg)) translateX(12px);
+  transform: skewX(var(--lazer-unshear, 0deg)) translateX(8px);
 }
 
-#menu-btn-exit .lazer-menu-button-inner {
-  transform: skewX(var(--lazer-unshear, 0deg));
+#menu-btn-browse .lazer-menu-button-inner {
+  transform: skewX(var(--lazer-unshear, 0deg)) translateX(8px);
 }
 
 .lazer-menu-button-icon {
@@ -1646,15 +1680,42 @@ html[data-ui="lazer"] {
   height: 0;
 }
 
+.lazer-carousel-card-shell {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  pointer-events: none;
+}
+
+.lazer-carousel-card-shell .lazer-carousel-card-accent {
+  pointer-events: none;
+  opacity: 0;
+}
+
+.lazer-carousel-card-shell > .lazer-carousel-card {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.lazer-carousel-card-shell.is-active > .lazer-carousel-card {
+  /* The banner owns the rounded edge. Every visual layer uses this same
+     radius and the card clips them to prevent the artwork from protruding. */
+  --carousel-card-left-radius: 5px;
+  position: relative;
+  z-index: 1;
+  border-top-left-radius: var(--carousel-card-left-radius);
+  border-bottom-left-radius: var(--carousel-card-left-radius);
+}
+
 .lazer-carousel-card {
   position: relative;
-  min-height: 54px;
+  --carousel-card-left-radius: 5px;
   pointer-events: auto;
   /* Song-select banners sit flush to the right screen edge — rounded on
      the left only, square + borderless on the right where they attach.
      Hover applies zero geometry/layout animation: only the cover scrim,
      subtle 3-sided inset rim, and compact left accent bar respond. */
-  border-radius: 3px 0 0 3px;
+  border-radius: var(--carousel-card-left-radius) 0 0 var(--carousel-card-left-radius);
   overflow: hidden;
   background: rgba(22, 25, 32, 0.94);
   border: none;
@@ -1672,22 +1733,44 @@ html[data-ui="lazer"] {
     rgba(0, 0, 0, 0.24) 100%
   );
   opacity: 1;
+  border-radius: var(--carousel-card-left-radius) 0 0 var(--carousel-card-left-radius);
 }
 
-/* Left accent bar: hidden at rest, compact centered pill on hover,
-   full-height vibrant bar when selected. */
+/* Left accent: hidden at rest. The selected song uses a full-height white
+   tab behind the banner's own rounded left edge, so the banner cuts into the
+   accent and leaves a reverse-hugging outline around its corners. */
 .lazer-carousel-card-accent {
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: 3px;
-  height: 22px;
-  transform: translateY(-50%);
-  border-radius: 0 9999px 9999px 0;
-  background: rgba(255, 255, 255, 0.65);
+  position: relative;
+  flex: 0 0 20px;
+  width: 20px;
+  height: auto;
+  transform: none;
+  border-radius: 3px;
+  background: #fff;
   opacity: 0;
   pointer-events: none;
-  z-index: 3;
+  z-index: 0;
+}
+
+/* Solid search-field-grey chevron with a rounded, smooth stroke. It is
+   shifted only halfway toward the banner from the original position. */
+.lazer-carousel-card-accent::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  width: 8px;
+  height: 12px;
+  transform: translateY(-50%);
+  background: rgba(30, 33, 40, 0.95);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12'%3E%3Cpath d='M2.25 2 L6.5 6 L2.25 10' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12'%3E%3Cpath d='M2.25 2 L6.5 6 L2.25 10' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+}
+
+.lazer-carousel-card-accent::before {
+  content: none;
 }
 
 @keyframes lazer-carousel-click-sheen {
@@ -1714,12 +1797,9 @@ html[data-ui="lazer"] {
     opacity: 0.58;
   }
 
-  .lazer-carousel-card:not(.is-active):hover .lazer-carousel-card-accent {
-    opacity: 1;
-  }
-
-  .lazer-carousel-diff-row:not(.is-selected):hover {
-    border-color: rgba(255, 255, 255, 0.28);
+  /* The rim is the only hover outline; keep the accent bar hidden. */
+  .lazer-carousel-diff-row:not(.is-selected):hover .lazer-carousel-diff-accent {
+    opacity: 0;
   }
 }
 
@@ -1729,7 +1809,7 @@ html[data-ui="lazer"] {
 }
 
 .lazer-carousel-card.is-active:not(:focus-visible) .lazer-carousel-card-rim {
-  border-color: rgba(255, 255, 255, 0.42);
+  border-color: #fff;
 }
 
 .lazer-carousel-card.is-active .lazer-carousel-card-scrim {
@@ -1740,15 +1820,16 @@ html[data-ui="lazer"] {
   opacity: 0.24;
 }
 
-.lazer-carousel-card.is-active .lazer-carousel-card-accent {
+.lazer-carousel-card-shell.is-active .lazer-carousel-card-accent {
   opacity: 1;
-  top: 0;
-  bottom: 0;
+  position: relative;
+  flex: 0 0 20px;
+  width: 20px;
   height: auto;
-  width: 4px;
+  margin-right: -6px;
   transform: none;
   transform-origin: center;
-  border-radius: 3px 0 0 3px;
+  border-radius: 3px;
   background: #fff;
   box-shadow: 0 0 8px rgba(255, 255, 255, 0.45);
 }
@@ -1766,16 +1847,14 @@ html[data-ui="lazer"] {
   opacity: 0;
   pointer-events: none;
   z-index: 2;
-  animation: lazer-carousel-click-sheen 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: lazer-carousel-click-sheen 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Song banner rank pills (ranked / loved / graveyard) read dark grey
    instead of white on the pill fill. Scoped to the banner cards so the
    beatmap listing pills keep their own treatment. */
-.lazer-carousel-card .lazer-status-pill.is-ranked,
-.lazer-carousel-card .lazer-status-pill.is-loved,
-.lazer-carousel-card .lazer-status-pill.is-graveyard {
-  color: #2b2f36;
+.lazer-carousel-card .lazer-status-pill {
+  font-size: 11px;
 }
 
 /* Song banner titles always render in Nunito (self-hosted). */
@@ -1810,7 +1889,7 @@ html[data-ui="lazer"] {
 .lazer-carousel-diffs {
   pointer-events: auto;
   transition: none;
-  animation: lazer-carousel-diffs-in 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: lazer-carousel-diffs-in 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1822,18 +1901,24 @@ html[data-ui="lazer"] {
 
 .lazer-carousel-diff-row {
   position: relative;
-  min-height: 30px;
-  margin-left: 26px;
-  margin-right: -4px;
+  margin-left: 0;
+  margin-right: 0;
   /* Square on the right like the banners; unselected rows appear immediately
      at their full resting length while the selected row extends near banner
      width. */
   border-radius: 3px 0 0 3px;
   overflow: hidden;
   background: rgba(16, 19, 26, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  /* The separate rim owns the visible outline, including hover. */
+  border: 1px solid transparent;
   cursor: pointer;
   user-select: none;
+  transition:
+    margin-left 150ms cubic-bezier(0.4, 0, 0.2, 1),
+    margin-right 150ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
+    background-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .lazer-carousel-diff-rim {
@@ -1850,11 +1935,11 @@ html[data-ui="lazer"] {
   position: absolute;
   left: 0;
   top: 50%;
-  width: 3px;
-  height: 18px;
+  width: 5px;
+  height: 22px;
   transform: translateY(-50%);
   border-radius: 0 9999px 9999px 0;
-  background: rgba(255, 255, 255, 0.65);
+  background: color-mix(in srgb, var(--diff-edge, #334155) 42%, #07101c);
   opacity: 0;
   pointer-events: none;
   z-index: 3;
@@ -1882,12 +1967,12 @@ html[data-ui="lazer"] {
 .lazer-carousel-diff-row.is-selected .lazer-carousel-diff-accent {
   top: 0;
   bottom: 0;
-  width: 4px;
+  width: 7px;
   height: auto;
   transform: none;
-  border-radius: 3px 0 0 3px;
-  background: #fff;
-  box-shadow: 0 0 8px rgba(255, 255, 255, 0.45);
+  border-radius: 0 9999px 9999px 0;
+  background: color-mix(in srgb, var(--diff-edge, #334155) 58%, #07101c);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--diff-edge, #334155) 40%, transparent);
   opacity: 1;
 }
 
@@ -1897,11 +1982,10 @@ html[data-ui="lazer"] {
 }
 
 .lazer-carousel-diff-row.is-selected {
-  /* Selected length pins the row near banner width — no sideways shift,
-     so the row never clips the gutter. */
+  /* The row width and inset are driven by the carousel taper loop. */
   transform: none;
-  margin-left: -11px;
-  margin-right: -4px;
+  margin-left: 0;
+  margin-right: 0;
   border-color: rgba(0, 229, 255, 0.85);
   background: rgba(28, 36, 50, 0.98);
   box-shadow: 0 0 16px rgba(0, 229, 255, 0.3);
@@ -2043,19 +2127,36 @@ html[data-ui="lazer"] {
 }
 
 .lazer-status-pill {
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.035em;
   text-transform: uppercase;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 9999px;
-  line-height: 1.3;
+  line-height: 1.25;
   white-space: nowrap;
 }
 
-.lazer-status-pill.is-ranked {
-  background: #88b300;
-  color: #2b2f36;
+/* Status colours mirror the supplied status references. */
+.lazer-status-pill.is-ranked,
+.lazer-status-pill.is-approved {
+  background: #8ee33f;
+  color: #14220b;
+}
+
+.lazer-status-pill.is-qualified {
+  background: #63c5f6;
+  color: #102331;
+}
+
+.lazer-status-pill.is-pending {
+  background: #f6c744;
+  color: #2b2410;
+}
+
+.lazer-status-pill.is-wip {
+  background: #f38b56;
+  color: #32150b;
 }
 
 .lazer-status-pill.is-loved {
@@ -2063,15 +2164,16 @@ html[data-ui="lazer"] {
   color: #2b2f36;
 }
 
-.lazer-status-pill.is-graveyard {
-  background: #848b94;
-  color: #2b2f36;
+.lazer-status-pill.is-graveyard,
+.lazer-status-pill.is-local {
+  background: #101820;
+  color: #aeb8c2;
 }
 
 .lazer-diff-dot {
-  width: 5px;
+  width: 6px;
   height: 10px;
-  border-radius: 3px;
+  border-radius: 9999px;
   background: rgba(255, 255, 255, 0.18);
 }
 
@@ -2701,10 +2803,7 @@ html[data-ui="lazer"] {
   min-width: 34px;
 }
 
-/* Carousel set-card sizing. */
-.lazer-carousel-card {
-  min-height: 56px;
-}
+/* Carousel set-card sizing is content-driven. */
 
 /* Banner art reveal layer: the selection expansion clips this layer only,
    so animating clip-path repaints just the art (paint containment) instead
@@ -2713,7 +2812,7 @@ html[data-ui="lazer"] {
   will-change: clip-path;
   transform: translateZ(0);
   contain: paint;
-  border-radius: 3px 0 0 3px;
+  border-radius: var(--carousel-card-left-radius) 0 0 var(--carousel-card-left-radius);
   overflow: hidden;
 }
 

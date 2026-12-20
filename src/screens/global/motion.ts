@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
- * You may modify and use this file for non-competing purposes, provided
+ * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import { useEffect, useState } from 'react';
@@ -72,10 +72,10 @@ export const LAZER_DURATION = {
   logoParkFade: 0.3,
 } as const;
 
-export const LAZER_MENU_BUTTON_WIDTH_PX = 172;
-/** Play, solo rest at 240px; settings and back rest slightly shorter at 216px. */
-export const LAZER_MENU_LEAD_WIDTH_PX = 240;
-export const LAZER_MENU_SETTINGS_WIDTH_PX = 216;
+/** Shared landing-menu button width keeps every coloured box visually equal. */
+export const LAZER_MENU_BUTTON_WIDTH_PX = 216;
+export const LAZER_MENU_LEAD_WIDTH_PX = LAZER_MENU_BUTTON_WIDTH_PX;
+export const LAZER_MENU_SETTINGS_WIDTH_PX = LAZER_MENU_BUTTON_WIDTH_PX;
 export const LAZER_MENU_OVERLAP_PX = 18;
 /** Visible gap between settings/back and play/solo; cookie parks in this slot. */
 export const LAZER_COOKIE_SLOT_PX = 128;

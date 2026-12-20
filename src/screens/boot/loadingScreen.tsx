@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
- * You may modify and use this file for non-competing purposes, provided
+ * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import { useEffect, useState } from 'react';
@@ -21,13 +21,15 @@ import {
   prepareLaunchMenuTrack,
   type PreparedLaunchTrack,
 } from '../../utils/media/launchMenuTrack';
-import { MENU_FALLBACK_TRACK, waitForMenuMusicCanPlay, warmMenuMusic } from '../../audio/menuMusic';
+import { warmMenuMusic } from '../../audio/menuMusic';
 
 export type { PreparedLaunchTrack };
 
 interface LoadingScreenProps {
   customMaps: Beatmap[];
   mapsReady: boolean;
+  /** True after the bundled Triangles beatmapset download/check has settled. */
+  startupMapReady?: boolean;
   /** Fired synchronously from the start-button click so the song starts audibly on the gesture. */
   onStartPressed: (track: PreparedLaunchTrack) => void;
   /** Fired after the farewell sequence finishes so the app can reveal the menu. */
@@ -42,7 +44,6 @@ const WELCOME_TO_MS = 1400;
 const WHITE_MS = 250;
 const FADE_MS = 1000;
 const LAUNCH_AUDIO_WAIT_MS = 10000;
-const LAUNCH_AUDIO_GRACE_MS = 5000;
 
 /**
  * Full-screen boot gate. Covers everything in black with a single white
@@ -51,7 +52,13 @@ const LAUNCH_AUDIO_GRACE_MS = 5000;
  * button. Pressing start clears to empty black, shows "welcome" then
  * "welcome to", flashes white, then fades away to reveal the first menu.
  */
-export default function LoadingScreen({ customMaps, mapsReady, onStartPressed, onEntered }: LoadingScreenProps) {
+export default function LoadingScreen({
+  customMaps,
+  mapsReady,
+  startupMapReady = true,
+  onStartPressed,
+  onEntered,
+}: LoadingScreenProps) {
   // Progress units: every static file + fonts + beatmap library + song prep.
   const totalUnits = BOOT_STATIC_ASSETS.length + 3;
   const [doneUnits, setDoneUnits] = useState(0);
@@ -83,43 +90,34 @@ export default function LoadingScreen({ customMaps, mapsReady, onStartPressed, o
 
   // Phase 2: once the beatmap library has loaded, prep the launch song.
   useEffect(() => {
-    if (!staticDone || !mapsReady || track !== null) return;
+    if (!staticDone || !mapsReady || !startupMapReady || track !== null) return;
     let cancelled = false;
     setDoneUnits(BOOT_STATIC_ASSETS.length + 2);
     void (async () => {
       const prepared = await prepareLaunchMenuTrack(customMaps);
       if (cancelled) return;
       // Decode the launch song and wait for browser media readiness BEFORE
-      // showing the start button. The readiness check is advisory, so a slow
-      // or unsupported browser still gets a path into the menu after a short
-      // grace period. The click-time playback still has its HTMLAudio fallback.
-      const launchSrc = prepared.src ?? MENU_FALLBACK_TRACK;
-      const readinessStartedAt = window.performance.now();
+      // showing the start button. The startup set is prepared by App before
+      // this gate proceeds, so no bundled fallback file is needed.
+      if (!prepared.src || !prepared.mapId) {
+        console.warn('The startup Triangles beatmap audio could not be prepared.');
+        if (!cancelled) {
+          setDoneUnits(totalUnits);
+          setStage('ready');
+        }
+        return;
+      }
+      const launchSrc = prepared.src;
       const warmPromise = warmMenuMusic(launchSrc).catch((error: unknown) => {
         console.warn('Launch menu music decode failed:', error instanceof Error ? error.message : String(error));
       });
-      const mediaReadyPromise = waitForMenuMusicCanPlay(launchSrc);
-      const mediaReady = await Promise.race([
-        Promise.all([warmPromise, mediaReadyPromise]).then(([, ready]) => ready),
-        new Promise<boolean>((resolve) => {
-          window.setTimeout(() => resolve(false), LAUNCH_AUDIO_WAIT_MS);
+      await Promise.race([
+        warmPromise,
+        new Promise<void>((resolve) => {
+          window.setTimeout(resolve, LAUNCH_AUDIO_WAIT_MS);
         }),
       ]);
-
-      if (!mediaReady) {
-        const elapsed = window.performance.now() - readinessStartedAt;
-        const remainingWait = Math.max(0, LAUNCH_AUDIO_WAIT_MS - elapsed);
-        if (remainingWait > 0) {
-          await new Promise<void>((resolve) => {
-            window.setTimeout(resolve, remainingWait);
-          });
-        }
-        console.warn('Launch menu music media readiness timed out or failed. Continuing with fallback playback.');
-        if (!cancelled) setLaunchMusicSlow(true);
-        await new Promise<void>((resolve) => {
-          window.setTimeout(resolve, LAUNCH_AUDIO_GRACE_MS);
-        });
-      }
+      if (!cancelled) setLaunchMusicSlow(false);
       if (!cancelled) {
         setTrack(prepared);
         setDoneUnits(totalUnits);
@@ -130,7 +128,7 @@ export default function LoadingScreen({ customMaps, mapsReady, onStartPressed, o
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [staticDone, mapsReady, track]);
+  }, [staticDone, mapsReady, startupMapReady, track]);
 
   // Farewell sequence after the start button fires.
   useEffect(() => {
@@ -167,7 +165,7 @@ export default function LoadingScreen({ customMaps, mapsReady, onStartPressed, o
         isWhite ? 'bg-white' : 'bg-black'
       } ${stage === 'fade' ? 'pointer-events-none opacity-0 transition-opacity duration-1000 ease-out' : ''}`}
       role="status"
-      aria-label="Loading RhythmMania"
+      aria-label="Loading Rhythm Mania"
     >
       {stage === 'loading' && (
         <div className="flex w-72 flex-col items-center gap-4 text-center text-white">
@@ -188,12 +186,12 @@ export default function LoadingScreen({ customMaps, mapsReady, onStartPressed, o
           </div>
         </div>
       )}
-      {stage === 'ready' && track && (
+      {stage === 'ready' && (
         <button
           id="boot-start-button"
           type="button"
           onClick={() => {
-            onStartPressed(track);
+            onStartPressed(track ?? { mapId: null, src: null, bgUrl: null });
             setStage('blank');
           }}
           className="rounded-full bg-white px-12 py-3 text-lg font-black lowercase tracking-widest text-black transition-transform duration-150 hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-95"
@@ -215,7 +213,7 @@ export default function LoadingScreen({ customMaps, mapsReady, onStartPressed, o
         {stage === 'ready'
           ? 'Loading complete. Press start to enter.'
           : stage === 'welcome' || stage === 'welcome-to'
-            ? 'Welcome to RhythmMania.'
+            ? 'Welcome to Rhythm Mania.'
           : launchMusicSlow
             ? 'The music is taking longer to load. The start button will be ready soon.'
             : 'Loading game assets.'}

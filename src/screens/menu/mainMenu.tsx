@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
- * You may modify and use this file for non-competing purposes, provided
+ * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import { BookOpen, MessageSquareWarning } from 'lucide-react';
@@ -290,7 +290,7 @@ export const MainMenu = ({
   const cookieX = isCompact ? lazerCompactCookieX() : 0;
   const cookieTransition = reducedMotion
     ? { duration: 0 }
-    : { duration: 0.16, ease: LAZER_EASE_OUT_EXPO };
+    : { duration: 0.48, ease: LAZER_EASE_OUT_EXPO };
 
   return (
     <div
@@ -299,7 +299,7 @@ export const MainMenu = ({
       data-lazer-menu=""
       data-menu-phase={phase}
       role="main"
-      aria-label="RhythmMania main menu"
+      aria-label="Rhythm Mania main menu"
     >
       <TriangleField uncapped={menuMotionUncapped} />
 

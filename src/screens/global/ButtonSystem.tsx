@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
- * You may modify and use this file for non-competing purposes, provided
+ * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import React, { useEffect, useRef, useCallback } from 'react';
@@ -63,7 +63,6 @@ export const ButtonSystem: React.FC<ButtonSystemProps> = ({
   const reducedMotion = useLazerReducedMotion();
   const {
     toasts: notifications,
-    showComingSoon,
     addToast: addNotification,
     handleClickDismiss,
   } = useComingSoonToasts();
@@ -191,7 +190,8 @@ export const ButtonSystem: React.FC<ButtonSystemProps> = ({
                 label="edit"
                 icon={<EditIcon className="w-6 h-6" />}
                 color={LAZER_EDIT}
-                onClick={() => showComingSoon('Beatmap editor')}
+                baseWidth={180}
+                disabled
               />
             )}
             {phase === 'top-level' && (
@@ -201,6 +201,7 @@ export const ButtonSystem: React.FC<ButtonSystemProps> = ({
                 label="browse"
                 icon={<BrowseIcon className="w-6 h-6" />}
                 color={LAZER_BROWSE}
+                baseWidth={180}
                 onClick={onOpenBrowse}
               />
             )}
@@ -211,6 +212,7 @@ export const ButtonSystem: React.FC<ButtonSystemProps> = ({
                 label="exit"
                 icon={<ExitIcon className="w-6 h-6" />}
                 color={LAZER_EXIT}
+                baseWidth={180}
                 onClick={handleExitClick}
               />
             )}
@@ -233,7 +235,8 @@ export const ButtonSystem: React.FC<ButtonSystemProps> = ({
                 label="multi"
                 icon={<MultiIcon className="w-6 h-6" />}
                 color="rgb(94, 63, 186)"
-                onClick={() => showComingSoon('Multiplayer')}
+                baseWidth={180}
+                disabled
               />
             )}
             {phase === 'play' && (
@@ -243,7 +246,8 @@ export const ButtonSystem: React.FC<ButtonSystemProps> = ({
                 label="playlists"
                 icon={<PlaylistsIcon className="w-6 h-6" />}
                 color="rgb(85, 55, 170)"
-                onClick={() => showComingSoon('Playlists')}
+                baseWidth={180}
+                disabled
               />
             )}
           </div>

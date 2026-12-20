@@ -24,7 +24,7 @@ Browser-native vertical-scroll rhythm game (osu!mania-style, mode 3 only, **1Kâ€
 
 ---
 
-RhythmMania is an **18+ service**. Minors may not use the game, even with parental permission. See the [Terms of Service](https://terms-of-service.rhythm-mania.com) and [Privacy Policy](https://privacy-policy.rhythm-mania.com).
+Rhythm Mania is an **18+ service**. Minors may not use the game, even with parental permission. See the [Terms of Service](https://terms-of-service.rhythm-mania.com) and [Privacy Policy](https://privacy-policy.rhythm-mania.com).
 
 ## What it is
 
@@ -88,24 +88,25 @@ Settings sections: General, Gameplay, Visual, Audio, Input, Miscellaneous. Notab
 
 | Store | Data |
 | --- | --- |
-| IndexedDB `RhythmManiaDB` v7 | `beatmaps`, `packages`, `skins`, `backgrounds` |
+| IndexedDB `Rhythm Mania DB` v8 | `beatmaps`, `packages`, `skins`, `backgrounds` |
 | `rhythm_mania_v1_settings` | Game settings |
 | `rhythm_mania_v1_play_history` | Local scores + replay frames (limit default 50) |
 | `rhythm_mania_v1_*` | `custom_maps` (legacy), `last_selected_map_id`, `last_diff_by_song`, `favorite_songs`, `catalog_set_metadata`, `mod_presets` |
 
-## API
+## Catalogue mirrors
 
-No database, no auth, no uploads. One read-only endpoint:
+No database, auth, or Rhythm Mania catalogue API is used. Catalogue search, metadata lookups, upload synchronization, and downloads run directly in the browser:
 
-| Endpoint | Purpose |
+| Client utility | Purpose |
 | --- | --- |
-| `GET /api/catalog/search` | `q` (required, â‰¤100 chars), `s` = ranked/loved/graveyard/any; catboy.best primary, Nekoha fallback |
+| `src/utils/beatmaps/mirrorCatalog.ts` | Catboy v2 primary, Nekoha fallback; Any, Ranked, Approved, Loved, Graveyard, Pending, WIP, and Qualified filters |
+| `src/utils/beatmaps/catalogUpdates.ts` | Checks catalogue-linked maps for newer chart revisions |
+| `src/utils/beatmaps/osuTokenManager.ts` | Catboy-first `.osz` downloads with Nekoha fallback |
 
 ## Project structure
 
 ```text
-api/_lib/       env, mirrorCatalog, response
-api/catalog-router.ts, api/catalog/_search.ts
+src/utils/api/  bounded response helpers
 public/         avatars/, icons/, fonts/, sounds/, skin/, sw.js, manifest
 src/            App.tsx, audio/ (+ menu audio and previews), screens/ (boot, global, menu, preplay, gameplay, postplay, settings), settings/, playfield/ (renderer, frame, skins, hudMedia, helpers), ruleset/mania/, ui/lazer/, utils/, types.ts
 tests/          Node-only Vitest (77 files)

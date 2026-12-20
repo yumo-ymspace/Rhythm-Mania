@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
  * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 export type NoteType = 'normal' | 'hold';
@@ -228,7 +228,7 @@ export interface RmrRecord {
   checksumAlgorithm: 'md5' | 'sha256';
   beatmapID: number;
   beatmapsetID: number;
-  rhythmmaniaID: string;
+  rhythmManiaID: string;
   beatmapHash: string;
   holdRulesVersion: 3;
   keyCount: number;
@@ -271,7 +271,7 @@ export interface PlayHistoryRecord {
   beatmapStatus?: BeatmapStatus | undefined;
   beatmapID?: number | undefined; // osu! difficulty id; 0 for local charts in `.rmr` v4
   beatmapsetID?: number | undefined; // osu! set id; -1 for local charts in `.rmr` v4
-  rhythmmaniaID?: string | undefined; // `rm_<beatmapID>_<beatmapsetID>_<checksum>` or `rm_local`
+  rhythmManiaID?: string | undefined; // `rm_<beatmapID>_<beatmapsetID>_<checksum>` or `rm_local`
   replaySource?: ReplaySource | undefined;
   catalogSetId?: string | null | undefined; // e.g., 'osuapi_12345'
   catalogMapId?: string | null | undefined; // e.g., 'osuapi_12345_b67890_checksum'

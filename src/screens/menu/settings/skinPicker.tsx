@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
  * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -69,9 +69,15 @@ function SkinThumb({ skin }: { skin: SkinStyle }) {
 export default function SkinPicker({
   settings,
   update,
+  onNotification,
+  onUpdateNotification,
+  onErrorNotification,
 }: {
   settings: GameSettings;
   update: (patch: Partial<GameSettings>) => void;
+  onNotification?: ((title: string, detail: string) => string | void) | undefined;
+  onUpdateNotification?: ((id: string, title: string, detail: string) => void) | undefined;
+  onErrorNotification?: ((detail: string) => void) | undefined;
 }) {
   const selected = getSelectedStyle(settings);
   const [oskMetas, setOskMetas] = useState<Array<{ id: string; name: string; author: string; version: string; imageCount: number }>>([]);
@@ -88,14 +94,24 @@ export default function SkinPicker({
 
   const handleOskFile = async (file: File) => {
     setOskStatus(`Importing ${file.name}...`);
+    const notificationId = onNotification?.('Import in progress', `Processing skin ${file.name}…`);
     try {
       const skin = await importOskSkin(await file.arrayBuffer());
       await storageManager.saveSkin(skin);
       await refreshOskSkins();
       update({ skinId: `osk:${skin.id}`, barSkinStyle: undefined });
-      setOskStatus(`Imported "${skin.name}" and selected it for gameplay.`);
+      const detail = `Skin "${skin.name}" is selected for gameplay.`;
+      setOskStatus(`Imported ${detail}`);
+      if (notificationId && onUpdateNotification) {
+        onUpdateNotification(notificationId, 'Import complete', detail);
+      }
     } catch (err) {
-      setOskStatus(err instanceof Error ? err.message : 'Skin import failed.');
+      const message = err instanceof Error ? err.message : 'Skin import failed.';
+      setOskStatus(message);
+      if (notificationId && onUpdateNotification) {
+        onUpdateNotification(notificationId, 'Import failed', message);
+      }
+      onErrorNotification?.(message);
     }
   };
 

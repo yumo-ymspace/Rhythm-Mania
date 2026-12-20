@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
  * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import { useState, useEffect } from 'react';
@@ -28,9 +28,20 @@ interface SettingsScreenProps {
   onClose: () => void;
   settings: GameSettings;
   updateSettings: (patch: Partial<GameSettings>) => void;
+  onNotification?: ((title: string, detail: string) => string | void) | undefined;
+  onUpdateNotification?: ((id: string, title: string, detail: string) => void) | undefined;
+  onErrorNotification?: ((detail: string) => void) | undefined;
 }
 
-export default function SettingsScreen({ open, onClose, settings, updateSettings }: SettingsScreenProps) {
+export default function SettingsScreen({
+  open,
+  onClose,
+  settings,
+  updateSettings,
+  onNotification,
+  onUpdateNotification,
+  onErrorNotification,
+}: SettingsScreenProps) {
   const [activeSection, setActiveSection] = useState<SectionId>('general');
   const [query, setQuery] = useState('');
   const [shaking, setShaking] = useState(false);
@@ -181,6 +192,9 @@ export default function SettingsScreen({ open, onClose, settings, updateSettings
               />
               <div className="flex-1 flex flex-col min-w-0">
                 <SettingsPane
+                  onNotification={onNotification}
+                  onUpdateNotification={onUpdateNotification}
+                  onErrorNotification={onErrorNotification}
                   activeSection={activeSection}
                   query={query}
                   onQueryChange={setQuery}

@@ -1,13 +1,13 @@
 /*
- * RhythmMania - High-Performance Rhythm Game Platform
- * Copyright (C) 2026 Yumo (yumo-ymspace). All rights reserved.
+ * Rhythm Mania - High Performance Rhythm Game Platform
+ * Copyright (C) 2026-2027 Yumo (yumo-ymspace). All rights reserved.
  *
  * This source code is licensed under the PolyForm Perimeter License 1.0.1.
  * You may modify and use this file for non-competing purposes, provided 
  * that open and explicit attribution is maintained.
  *
  * For the full license terms, see the LICENSE file in the root directory
- * from: https://github.com/yumo-ymspace/RhythmMania
+ * from: https://github.com/yumo-ymspace/Rhythm-Mania
  */
 
 import {StrictMode} from 'react';
@@ -25,10 +25,9 @@ import { mainAudio } from './audio/AudioEngine';
 // on network.
 preloadMenuSounds();
 
-// Fetch + decode the launch menu song (triangles.mp3 fallback) immediately so
-// the boot start button starts it with a synchronous start(0) — the same
-// no-startup-delay path as the d1/d2/d3 clicks — instead of paying the
-// HTMLAudio load pipeline on the click gesture.
+// Create the launch menu audio context immediately. The boot gate decodes
+// the audio extracted from the downloaded Triangles beatmap before showing
+// its start button.
 preloadMenuMusic();
 
 // Fetch + decode the gameplay one-shots (soft-hitwhistle default hitsound,
